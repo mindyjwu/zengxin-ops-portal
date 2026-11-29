@@ -3163,7 +3163,7 @@ test.describe('Monthly pay: bonus import, A-code reward and allowances (4 Nov)',
     const after = await page.evaluate(m => { const c = calcPay('A004', m); return { gross: c.gross, lines: c.lines.map(l => l.zh + ':' + l.amt) }; }, month);
     expect(after.lines).toContain('訪案津貼:500');                       // 10 × 50
     expect(after.lines).toContain('超案津貼:200');                       // 2 × 100
-    expect(after.lines).toContain('激勵獎金:3000');
+    expect(after.lines).toContain('獎勵獎金:3000');                      // 舊稱「激勵獎金」仍接受，薪資單上用新名稱
     expect(after.gross - before).toBeGreaterThanOrEqual(3700);          // 稅額不影響應發
   });
 
@@ -3189,10 +3189,11 @@ test.describe('Monthly pay: bonus import, A-code reward and allowances (4 Nov)',
     await expect(page.locator('#bonusTpl')).toBeVisible();
     await setRole(page, 'hr');
     await go(page, 'pay', 'monthly');
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bonusTpl')]);
-    expect(dl.suggestedFilename()).toMatch(/^月薪制獎金匯入範本_\d{4}-\d{2}\.xlsx$/);
-    const text = fs.readFileSync(await dl.path()).toString('utf8');
-    for (const s of ['公司別', '獎金類別', 'A004', '訪案津貼', '金額等於數量 × 50']) expect(text).toContain(s);   // 範本帶入員工
+    await page.evaluate(() => { window.__t = null; saveBlob = (b, n) => { window.__t = b.arrayBuffer().then(a => ({ n, t: new TextDecoder().decode(new Uint8Array(a)) })); }; });
+    await page.click('#bonusTpl'); const dl = await page.evaluate(() => window.__t);
+    expect(dl.n).toMatch(/^月薪制津貼清冊範本_\d{4}-\d{2}\.xlsx$/);
+    const sup = await page.evaluate(() => bonusRoster(payDefault()).def[0].id);
+    for (const s of ['公司別', '獎金類別', sup, '訪案津貼', '金額等於數量 × 50', '獎勵獎金', '其他']) expect(dl.t).toContain(s);   // 範本帶入員工（預設是督導與 A 個管）
   });
 
   test('settlement hours and allowances flow through the calculator', async ({ page }) => {
@@ -5110,6 +5111,20 @@ test.describe('Revenue-share pay: the 25 Nov rules (incentives, transport, addit
     await expect(page.locator('#paySplit')).toContainText('有投保資料的 1 位改用自動計算');
   });
 
+  test('the automatic figures are presented as a check on the bill: labels, the decision, and how many people differ from the list', async ({ page }) => {
+    await openPortal(page); await upload(page, book({ ins: INS })); await go(page, 'pay', 'split');
+    const box = page.locator('#splitInsBox');
+    await expect(box.locator('summary')).toContainText('勞健退核對'); await expect(box.locator('summary')).toContainText('供核對帳單');
+    await expect(box.locator('summary')).toContainText('與清冊有差異：1 位');                               // 乙：自動 2,607 與清冊 120 不同；甲沒有投保資料
+    await box.locator('summary').click();
+    await expect(box).toContainText('遞延一個月'); await expect(box).toContainText('依帳單'); await expect(box).toContainText('不預扣');
+    await expect(page.locator('#splitInsMode option[value="list"]')).toContainText('帳單登錄的金額，正式扣款，預設');
+    await expect(page.locator('#splitInsMode option[value="auto"]')).toContainText('預扣或帳單還沒到時的參考');
+    await expect(box.locator('thead')).toContainText('自動計算（核對用）'); await expect(box.locator('thead')).toContainText('清冊登錄（依帳單）');
+    await expect(page.locator('#paySplit')).toContainText('依帳單、遞延一個月');                            // 還在照清冊時的提醒
+    await page.selectOption('#splitInsMode', 'auto'); await expect(box.locator('summary')).toContainText('與清冊有差異：1 位');
+  });
+
   test('typing the insurance data on the page works too: days prorate labor insurance and pension but not health; inputs are clamped', async ({ page }) => {
     await openPortal(page); await upload(page, { svc: SVC }); await go(page, 'pay', 'split');
     await page.locator('#splitInsBox summary').click();
@@ -5471,5 +5486,81 @@ test.describe('Insurance estimate tool for leavers (25 Nov meeting)', () => {
     await expect(page.locator('#insTool [role="alert"]')).toContainText('至少要選一種投保級距'); await expect(page.locator('#insToolXlsx')).toHaveCount(0);
     await setRole(page, 'employee');
     expect(await page.evaluate(() => { const m = MODULES.find(x => x.id === 'pay'); return tabAllowed(m, m.tabs.find(t => t.id === 'ins')); })).toBe(false);
+  });
+});
+
+/* ================================================================ */
+/* 11/25 會議：月薪制津貼清冊（範本預設督導與 A 個管、其他人用選單加入；項目含「其他」） */
+test.describe('Monthly pay: allowance roster (25 Nov meeting)', () => {
+  const csv = rows => '﻿' + rows.map(r => r.join(',')).join('\r\n') + '\r\n';
+  const BH = ['公司別', '部門別', '姓名', '工號', '獎金類別', '數量', '金額', '說明'];
+  const goMonthly = async (page, role = 'hr') => { await openPortal(page); await setRole(page, role); await go(page, 'pay', 'monthly'); };
+  const tpl = async page => { await page.evaluate(() => { window.__t = null; saveBlob = (b, n) => { window.__t = b.arrayBuffer().then(a => new TextDecoder().decode(new Uint8Array(a))); }; }); await page.click('#bonusTpl'); return page.evaluate(() => window.__t); };
+
+  test('the template starts with the home-care supervisors and the A-unit case managers only', async ({ page }) => {
+    await goMonthly(page);
+    const r = await page.evaluate(() => { const m = payDefault(), R = bonusRoster(m), want = STAFF.filter(x => onRoster(x, m) && !isHourlyPay(x) && ['sup', 'cm'].includes(x.title)).map(x => x.id).sort(); return { def: R.def.map(x => x.id).sort(), want, titles: [...new Set(R.def.map(x => x.title))].sort(), restHasDay: R.rest.some(x => x.id === 'A004'), defHasDay: R.def.some(x => x.id === 'A004') }; });
+    expect(r.def.length).toBeGreaterThan(0); expect(r.def).toEqual(r.want); expect(r.titles.every(x => ['sup', 'cm'].includes(x))).toBe(true);
+    expect(r.defHasDay).toBe(false); expect(r.restHasDay).toBe(true);                                       // 日照人員不在預設名單，但可以用選單加入
+    const text = await tpl(page); expect(text).not.toContain('A004');
+    for (const id of r.def) expect(text).toContain(id);
+    await expect(page.locator('#monthlyImp')).toContainText('居家服務督導與 A 個管');
+  });
+
+  test('HR adds anyone else from the dropdown and removes them again; the template follows', async ({ page }) => {
+    await goMonthly(page);
+    await page.selectOption('#bonusAddSel', 'A004'); await page.click('#bonusAdd');
+    await expect(page.locator('#monthlyImp')).toContainText('A004'); await expect(page.locator('#monthlyImp')).toContainText('另加 1 位');
+    expect(await tpl(page)).toContain('A004');
+    expect(await page.evaluate(() => [...document.querySelectorAll('#bonusAddSel option')].some(o => o.value === 'A004'))).toBe(false);   // 已加入的人不會再出現在選單
+    await page.click('[data-bonusdel="A004"]');
+    expect(await tpl(page)).not.toContain('A004'); await expect(page.locator('#monthlyImp')).not.toContainText('另加');
+    await page.evaluate(() => { state.bonusExtra = ['A004', 'A004']; render(); });
+    expect(await page.evaluate(() => bonusRoster(payDefault()).picked.length)).toBe(1);                      // 重複的只算一次
+  });
+
+  test('view-only roles cannot add people, and an employee who left is not offered', async ({ page }) => {
+    await goMonthly(page, 'manager');
+    await expect(page.locator('#bonusAddSel')).toHaveCount(0); await expect(page.locator('#bonusAdd')).toHaveCount(0); await expect(page.locator('#bonusTpl')).toBeVisible();
+    await setRole(page, 'hr');
+    const r = await page.evaluate(() => { const s = STAFF.find(x => !isHourlyPay(x) && x.status === 'active' && !['sup', 'cm'].includes(x.title)); s.status = 'left'; s.statusSince = '2026-01-01'; return { id: s.id, offered: bonusRoster(payDefault()).rest.some(x => x.id === s.id) }; });
+    expect(r.offered).toBe(false);
+  });
+
+  test('the handlers refuse changes from a role that cannot edit, even if the buttons were still on the page', async ({ page }) => {
+    await goMonthly(page);
+    await page.selectOption('#bonusAddSel', 'A004'); await page.click('#bonusAdd');
+    await page.evaluate(() => { state.role = 'manager'; });                                              // 換成只能檢視的身分，但不重畫畫面：舊按鈕還在
+    await page.click('[data-bonusdel="A004"]');
+    expect(await page.evaluate(() => state.bonusExtra)).toEqual(['A004']);                              // 移除被擋下
+    const other = await page.evaluate(() => bonusRoster(payDefault()).rest[0].id);
+    await page.evaluate(i => { state.bonusExtra = ['A004']; const s = document.getElementById('bonusAddSel'); if (s) { s.value = i; } }, other);
+    await page.evaluate(() => { document.getElementById('bonusAdd') && document.getElementById('bonusAdd').click(); });
+    expect(await page.evaluate(() => state.bonusExtra)).toEqual(['A004']);                              // 加入也被擋下
+  });
+
+  test('“其他” and “獎勵獎金” rows are paid as their own lines; the old name still imports; rows with problems are reported', async ({ page }) => {
+    await goMonthly(page); const month = await page.evaluate(() => payDefault());
+    await page.setInputFiles('#bonusFile', { name: 'roster.csv', mimeType: 'text/csv', buffer: Buffer.from(csv([BH,
+      ['誠馨協會', '日照', '甲', 'A004', '獎勵獎金', '', '3000', ''],
+      ['誠馨協會', '日照', '甲', 'A004', '其他', '', '800', '夜間支援'],
+      ['誠馨協會', '日照', '甲', 'A004', '其他', '', '200', '夜間支援'],                 // 同一個說明不重複寫
+      ['誠馨協會', '日照', '甲', 'A004', '其他', '', '100', '代班'],
+      ['誠馨協會', '日照', '乙', 'A005', '激勵獎金', '', '500', ''],                    // 舊稱
+      ['', '', '', 'A004', '其他', '', '', '沒填金額'],
+      ['', '', '', 'A004', '其他', '', '-5', '負數']]), 'utf8') });
+    await expect(page.locator('#monthlyImp')).toContainText('已匯入獎金：5 筆'); await expect(page.locator('#monthlyImp')).toContainText('2 列有問題');
+    const r = await page.evaluate(m => { const c = calcPay('A004', m), o = c.lines.find(l => l.zh === '其他津貼'), d = calcPay('A005', m); return { lines: c.lines.map(l => l.zh + ':' + l.amt), note: o && o.formula, old: d.lines.map(l => l.zh + ':' + l.amt) }; }, month);
+    expect(r.lines).toContain('獎勵獎金:3000'); expect(r.lines).toContain('其他津貼:1100');               // 800 + 200 + 100
+    expect(r.note).toBe('津貼清冊匯入：夜間支援；代班');                                                    // 說明合併、不重複
+    expect(r.old).toContain('獎勵獎金:500');
+    await expect(page.locator('#monthlyImp')).toContainText('其他');
+  });
+
+  test('the template explains every item, including “其他”, and uses the new name', async ({ page }) => {
+    await goMonthly(page);
+    const text = await tpl(page);
+    for (const s of ['訪案津貼', '超案獎金', '獎勵獎金', '其他', '說明欄寫原因', '請先在 Portal 的選單加入']) expect(text).toContain(s);
+    expect(text).not.toContain('激勵獎金');
   });
 });

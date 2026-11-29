@@ -6650,7 +6650,7 @@ function payInputs(empId, month){
   const ev=rec.ins.filter(x=>x.date<=mE).slice(-1)[0];
   if(ev && ev.kind!=='quit'){ inp.laborG=ev.labor; inp.healthG=ev.health; }
   inp.pensionG = inp.laborG ? insGrade(insVer('pension',month), part ? inp.hourly*WORK_DAY_H*22 : p.salary).amt : 0;   // 勞退月提繳工資：依該月有效的分級表
-  { const bi=((state.bonusImp||{})[month]||{})[empId]; if(bi){ inp.visits=bi.visits||0; inp.overN=bi.over||0; inp.incentive=bi.incentive||0; inp.sources.push('獎金匯入'); } }
+  { const bi=((state.bonusImp||{})[month]||{})[empId]; if(bi){ inp.visits=bi.visits||0; inp.overN=bi.over||0; inp.incentive=bi.incentive||0; inp.extraAmt=bi.other||0; inp.extraNote=bi.note||''; inp.sources.push('獎金匯入'); } }
   { const ar=part?null:aCodeReward(empId,month); if(ar){ inp.aReward=ar.amt; inp.aMeta=ar.meta; inp.sources.push('A碼'); } }
   { const sv=svcHoursFor(p.zh, month); if(sv!==null&&(inp.driver||part)){ if(inp.driver) inp.homeH=sv; else inp.regH=sv; inp.svcHours=sv; inp.sources.push('仁寶'); } }
   return inp;
@@ -6696,7 +6696,8 @@ function payMath(inp){
   if(+inp.visits>0) extra+=add('earn','訪案津貼','Visit allowance',`${+inp.visits} 案 × ${MONTHLY_RULES.visit}（Excel 匯入）`, inp.visits*MONTHLY_RULES.visit);
   if(+inp.overN>0) extra+=add('earn','超案津貼','Over-case allowance',`${+inp.overN} 案 × ${MONTHLY_RULES.over}（Excel 匯入）`, inp.overN*MONTHLY_RULES.over);
   if(+inp.aReward>0) extra+=add('earn','日照 A 碼獎勵（AA11）','Day-care A-code reward',inp.aMeta||'AA11 小計 × 50% 依出工比例分配', +inp.aReward);
-  if(+inp.incentive>0) extra+=add('earn','激勵獎金','Incentive bonus','Excel 匯入，一筆金額', +inp.incentive);
+  if(+inp.incentive>0) extra+=add('earn','獎勵獎金','Incentive bonus','津貼清冊匯入，一筆金額', +inp.incentive);
+  if(+inp.extraAmt>0) extra+=add('earn','其他津貼','Other allowance (roster)',inp.extraNote?`津貼清冊匯入：${inp.extraNote}`:'津貼清冊匯入，一筆金額', +inp.extraAmt);
   if(+inp.settleComp>0) extra+=add('earn','補休結算','Comp-time settlement',`${fmtH(+inp.settleComp)} 小時 × ${Hs}`, inp.settleComp*H);
   if(+inp.settleAnnual>0) extra+=add('earn','特休結算','Annual-leave settlement',`${fmtH(+inp.settleAnnual)} 小時 × ${HallS}${other?'（三項加總 ÷ 30 ÷ 8）':''}`, inp.settleAnnual*Hall);
   const gross = base+night+ot+paidLeave+bonus+adjPos-att+home+extra;
@@ -6803,21 +6804,28 @@ function payRulesCard(){
     </div></section>`;
 }
 /* ---------- 月薪制：獎金 Excel 與 A 碼項目清冊匯入（10/28 需求端） ---------- */
-const BONUS_TYPES = {'訪案津貼':'visit','超案獎金':'over','超案津貼':'over','激勵獎金':'incentive'};
+/* 津貼清冊（需求端 11/25）：月薪制計薪前上傳，項目＝訪案津貼、超案獎金、獎勵獎金、其他；範本預設帶出職稱為居家服務督導與 A 個管的員工，其他人由人資用選單加入。
+   「激勵獎金」是 10/28 的舊稱，匯入時仍接受。「A 個管」我對應到職稱「個案管理員」（待確認）。 */
+const BONUS_TYPES = {'訪案津貼':'visit','超案獎金':'over','超案津貼':'over','獎勵獎金':'incentive','激勵獎金':'incentive','其他':'other','其他津貼':'other'};
+const BONUS_DEFAULT_TITLES = ['sup','cm'];
+function bonusRoster(month){
+  const ok=x=>onRoster(x,month)&&!isHourlyPay(x), def=STAFF.filter(x=>ok(x)&&BONUS_DEFAULT_TITLES.includes(x.title)), picked=[...new Set(state.bonusExtra||[])].map(i=>STAFF.find(x=>x.id===i)).filter(x=>x&&ok(x)&&!def.includes(x));
+  return {def, picked, rest:STAFF.filter(x=>ok(x)&&!def.includes(x)&&!picked.includes(x))};
+}
 function bonusParse(rows){
   const norm=v=>String(v??'').split('\n')[0].replace(/\s/g,'');
   let h=-1; for(let i=0;i<Math.min(rows.length,12);i++){ const f=(rows[i]||[]).map(norm); if(f.includes('工號')&&f.includes('獎金類別')){ h=i; break; } }
   if(h<0) return {fatal:'找不到表頭：需要有「工號」與「獎金類別」欄的那一列（請用「下載獎金範本」）'};
-  const head=(rows[h]||[]).map(norm), col=n=>head.indexOf(n), C={id:col('工號'),type:col('獎金類別'),qty:col('數量'),amt:col('金額')};
-  const ids=new Set(STAFF.map(x=>x.id)), out={by:{},rows:0,errors:[],tot:{visit:0,over:0,incentive:0}};
+  const head=(rows[h]||[]).map(norm), col=n=>head.indexOf(n), C={id:col('工號'),type:col('獎金類別'),qty:col('數量'),amt:col('金額'),note:col('說明')};
+  const ids=new Set(STAFF.map(x=>x.id)), out={by:{},rows:0,errors:[],tot:{visit:0,over:0,incentive:0,other:0}};
   for(let r=h+1;r<rows.length;r++){
     const x=rows[r]||[], type=String(x[C.type]??'').trim(), id=String(x[C.id]??'').trim().toUpperCase();
     if(!type&&!id) continue; if(!type) continue;      // 範本裡只列了員工、沒填獎金的列直接略過
     const k=BONUS_TYPES[type], qty=parseFloat(x[C.qty]), amt=parseFloat(String(x[C.amt]??'').replace(/,/g,''));
-    const why = !ids.has(id)?'工號不在員工名單':!k?'獎金類別要是訪案津貼、超案獎金或激勵獎金':(k==='incentive'?(!isFinite(amt)||amt<0?'激勵獎金要填金額':''):(!isFinite(qty)||qty<0?'數量要是 0 以上的數字':''));
+    const why = !ids.has(id)?'工號不在員工名單':!k?'獎金類別要是訪案津貼、超案獎金、獎勵獎金或其他':(k==='incentive'||k==='other'?(!isFinite(amt)||amt<0?(k==='other'?'其他要填金額':'獎勵獎金要填金額'):''):(!isFinite(qty)||qty<0?'數量要是 0 以上的數字':''));
     if(why){ out.errors.push({row:r+1,why}); continue; }
-    const e=out.by[id]=out.by[id]||{visits:0,over:0,incentive:0};
-    if(k==='visit'){ e.visits+=qty; out.tot.visit+=qty; } else if(k==='over'){ e.over+=qty; out.tot.over+=qty; } else { e.incentive+=amt; out.tot.incentive+=amt; }
+    const e=out.by[id]=out.by[id]||{visits:0,over:0,incentive:0,other:0,note:''};
+    if(k==='visit'){ e.visits+=qty; out.tot.visit+=qty; } else if(k==='over'){ e.over+=qty; out.tot.over+=qty; } else if(k==='other'){ e.other+=amt; out.tot.other+=amt; const nt=C.note>=0?String(x[C.note]??'').trim():''; if(nt&&!e.note.includes(nt)) e.note=(e.note?e.note+'；':'')+nt.slice(0,40); } else { e.incentive+=amt; out.tot.incentive+=amt; }
     out.rows++;
   }
   return out;
@@ -6842,17 +6850,20 @@ function aParse(rows){
 function monthlyImportCard(month){
   const bimp=(state.bonusImp||{})[month], a=state.aImp&&state.aImp.month===month?state.aImp:null, sh=a?aShares(month):null, can_=payEdit();
   const msg=state.payImpMsg?`<div class="note ${/無法|找不到/.test(state.payImpMsg)?'warn':''}">${esc(state.payImpMsg)}</div>`:'';
-  const tot=bimp?Object.values(bimp).reduce((q,e)=>({v:q.v+e.visits,o:q.o+e.over,i:q.i+e.incentive}),{v:0,o:0,i:0}):null;
-  return `<section class="card" id="monthlyImp"><div class="card-h"><h2>${esc(both('月薪制獎金與 A 碼獎勵（Excel 匯入）','Monthly staff: bonus import and A-code reward'))}</h2><span class="chip">${esc(month)}</span></div>
+  const tot=bimp?Object.values(bimp).reduce((q,e)=>({v:q.v+e.visits,o:q.o+e.over,i:q.i+e.incentive,x:q.x+(e.other||0)}),{v:0,o:0,i:0,x:0}):null;
+  return `<section class="card" id="monthlyImp"><div class="card-h"><h2>${esc(both('月薪制津貼清冊與 A 碼獎勵（Excel 匯入）','Monthly staff: allowance roster and A-code reward'))}</h2><span class="chip">${esc(month)}</span></div>
     <div class="card-b" style="display:grid;gap:10px">
-      <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('訪案津貼＝訪案數 × 50；超案津貼＝超案數 × 100；激勵獎金＝一筆金額。一位員工可以有多筆。範本會帶入 Portal 的員工資料（公司別、部門別、姓名、工號），填數量或金額後匯入；檔案只在瀏覽器讀取，只留彙總。日照 A 碼獎勵：匯入 A 碼項目清冊，只加總 AA11 的小計，乘 50% 當獎勵池，依各照服員出工天數 ÷ 全體照服員出工天數分配。','Visit allowance = visits × 50; over-case allowance = cases × 100; incentive is a lump sum; one person can have several rows. The template is pre-filled with employees from the portal. Day-care A-code reward: import the A-code roster, sum only AA11 subtotals, take 50% as the pool and split by workdays.'))}</div>
+      <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('津貼清冊的項目：訪案津貼＝訪案數 × 50；超案獎金＝超案數 × 100；獎勵獎金＝一筆金額；其他＝一筆金額（說明欄寫原因）。一位員工可以有多筆。範本預設帶出職稱是居家服務督導與 A 個管（個案管理員）的員工，其他人用下面的選單加入，填數量或金額後匯入；檔案只在瀏覽器讀取，只留彙總。日照 A 碼獎勵：匯入 A 碼項目清冊，只加總 AA11 的小計，乘 50% 當獎勵池，依各照服員出工天數 ÷ 全體照服員出工天數分配。','Allowance roster items: visit allowance = visits × 50; over-case bonus = cases × 100; incentive = a lump sum; other = a lump sum (give the reason in the note column). One person can have several rows. The template starts with the home-care supervisors and A-unit case managers; add anyone else with the dropdown below, fill in quantities or amounts, then import. The file is read in the browser only and only totals are kept. Day-care A-code reward: import the A-code roster, sum only AA11 subtotals, take 50% as the pool and split by workdays.'))}</div></div>
       ${msg}
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-        <button class="btn ghost mini" id="bonusTpl">${esc(both('下載獎金範本（帶入員工）','Download bonus template (with staff)'))}</button>
+        <button class="btn ghost mini" id="bonusTpl">${esc(both('下載津貼清冊範本（督導與 A 個管）','Download allowance-roster template (supervisors and case managers)'))}</button>
         ${can_?`<label class="muted" style="font-size:12.5px">${esc(both('匯入獎金 Excel','Import bonus Excel'))} <input type="file" id="bonusFile" accept=".xlsx,.csv"></label>
         <label class="muted" style="font-size:12.5px">${esc(both('匯入 A 碼項目清冊','Import A-code roster'))} <input type="file" id="aFile" accept=".xlsx,.csv"></label>`:`<span class="muted" style="font-size:12.5px">${esc(both('匯入只有人資可以做（管理者與系統管理員只能檢視）','Only HR can import; managers and administrators can view'))}</span>`}
       </div>
-      <div class="todostrip">${bimp?`<span class="chip acc">${esc(both('獎金匯入','Bonus import'))}：${Object.keys(bimp).length} ${esc(both('人','people'))}</span><span class="chip">${esc(both('訪案','Visits'))} ${tot.v}</span><span class="chip">${esc(both('超案','Over'))} ${tot.o}</span><span class="chip">${esc(both('激勵','Incentive'))} ${money(Math.round(tot.i))}</span>`:`<span class="chip">${esc(both('本月還沒匯入獎金','No bonus import for this month'))}</span>`}
+      ${(()=>{ const R=bonusRoster(month); return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="muted" style="font-size:12.5px">${esc(both(`範本名單：居家服務督導與 A 個管 ${R.def.length} 位`+(R.picked.length?`，另加 ${R.picked.length} 位`:''),`Template roster: ${R.def.length} supervisors / case managers`+(R.picked.length?`, plus ${R.picked.length} added`:'')))}</span>
+        ${R.picked.map(x=>`<span class="chip">${esc(x.id+' '+empName(x.id))} ${can_?`<button type="button" class="btn ghost mini" data-bonusdel="${esc(x.id)}" aria-label="${esc(both('移除','Remove'))} ${esc(x.id)}">✕</button>`:''}</span>`).join('')}
+        ${can_?`<select id="bonusAddSel" aria-label="${esc(both('加入其他員工到範本','Add another employee to the template'))}"><option value="">${esc(both('加入其他員工…','Add another employee…'))}</option>${R.rest.map(x=>`<option value="${esc(x.id)}">${esc(x.id+' '+empName(x.id)+'（'+L(TITLES[x.title])+'）')}</option>`).join('')}</select><button type="button" class="btn ghost mini" id="bonusAdd">${esc(both('加入','Add'))}</button>`:''}</div>`; })()}
+      <div class="todostrip">${bimp?`<span class="chip acc">${esc(both('獎金匯入','Bonus import'))}：${Object.keys(bimp).length} ${esc(both('人','people'))}</span><span class="chip">${esc(both('訪案','Visits'))} ${tot.v}</span><span class="chip">${esc(both('超案','Over'))} ${tot.o}</span><span class="chip">${esc(both('獎勵','Incentive'))} ${money(Math.round(tot.i))}</span><span class="chip">${esc(both('其他','Other'))} ${money(Math.round(tot.x))}</span>`:`<span class="chip">${esc(both('本月還沒匯入獎金','No bonus import for this month'))}</span>`}
         ${a?`<span class="chip acc">${esc(both('A 碼 AA11 小計','AA11 subtotal'))} ${money(Math.round(a.aa11))}</span><span class="chip">${esc(both('獎勵池 50%','Pool 50%'))} ${money(Math.round(sh.pool))}</span><span class="chip">${esc(both('分配對象','Recipients'))} ${sh.rows.length}</span>`:`<span class="chip">${esc(both('本月還沒匯入 A 碼清冊','No A-code roster for this month'))}</span>`}</div>
       ${sh&&sh.rows.length?`<div class="tablewrap" style="max-height:240px;overflow:auto"><table class="todotbl"><thead><tr><th>${bi('員工','Employee')}</th><th>${bi('出工天數','Workdays')}</th><th>${bi('比例','Share')}</th><th>${bi('獎勵金額','Reward')}</th></tr></thead><tbody>
         ${sh.rows.map(r=>`<tr><td>${esc(r.id)} ${esc(empName(r.id))}</td><td class="num">${r.d}</td><td class="num">${(r.share*100).toFixed(1)}%</td><td class="num">${money(Math.round(r.amt))}</td></tr>`).join('')}</tbody></table></div>`:''}
@@ -6936,11 +6947,13 @@ function viewPayRun(){
 }
 function bindMonthlyImport(month){
   const tpl=document.getElementById('bonusTpl'); if(tpl) tpl.onclick=()=>{
-    const rows=[['公司別','部門別','姓名','工號','獎金類別','數量','金額','說明'],
-      ...STAFF.filter(x=>onRoster(x,month)&&!isHourlyPay(x)).map(x=>[unit(x.unit).zh,DEPTS[x.dept].zh,empName(x.id),x.id,'','','','']),
-      [],['','','','','訪案津貼','','','金額等於數量 × 50'],['','','','','超案獎金','','','金額等於數量 × 100'],['','','','','激勵獎金','','','與數量無關，直接填一筆金額'],['','','','','','','','*一位員工可以有多筆獎金；獎金類別空白的列不會匯入']];
-    saveBlob(buildXlsx(rows),'月薪制獎金匯入範本_'+month+'.xlsx');
+    const R=bonusRoster(month), rows=[['公司別','部門別','姓名','工號','獎金類別','數量','金額','說明'],
+      ...[...R.def,...R.picked].map(x=>[unit(x.unit).zh,DEPTS[x.dept].zh,empName(x.id),x.id,'','','','']),
+      [],['','','','','訪案津貼','','','金額等於數量 × 50'],['','','','','超案獎金','','','金額等於數量 × 100'],['','','','','獎勵獎金','','','與數量無關，直接填一筆金額'],['','','','','其他','','','與數量無關，直接填一筆金額，說明欄寫原因'],['','','','','','','','*一位員工可以有多筆；獎金類別空白的列不會匯入；要加其他員工，請先在 Portal 的選單加入再下載範本。']];
+    saveBlob(buildXlsx(rows),'月薪制津貼清冊範本_'+month+'.xlsx');
   };
+  const ba=document.getElementById('bonusAdd'); if(ba) ba.onclick=()=>{ const sel=document.getElementById('bonusAddSel'); if(!payEdit()||!sel||!sel.value) return; const L2=state.bonusExtra||(state.bonusExtra=[]); if(!L2.includes(sel.value)) L2.push(sel.value); render(); };
+  document.querySelectorAll('[data-bonusdel]').forEach(b=>b.onclick=()=>{ if(!payEdit()) return; state.bonusExtra=(state.bonusExtra||[]).filter(i=>i!==b.dataset.bonusdel); render(); });
   const bf=document.getElementById('bonusFile'); if(bf) bf.onchange=async()=>{
     const f=bf.files[0]; if(!f||!payEdit()) return; const ext=upExt(f.name);
     if(ext!=='xlsx'&&ext!=='csv'){ state.payImpMsg='無法匯入：只收 .xlsx 和 .csv'; render(); return; }
@@ -7217,24 +7230,25 @@ function splitExtraNotes(d){
   if(e.hasTrip) out.push(`<div class="note ${e.tripOther?'warn':''}">${esc(e.tripOther?both(`交通津貼表沒有月份欄，我把它當成 ${e.tripMo} 的資料，所以 ${d.mo} 沒有帶入。`,`The transport sheet has no month column; I treat it as ${e.tripMo}, so nothing is applied to ${d.mo}.`):both(`交通津貼表沒有月份欄，我把它當成 ${e.tripMo}（和 AA 明細、服務紀錄同月）的資料，請確認。`,`The transport sheet has no month column; I treat it as ${e.tripMo} (same month as the AA sheet and service records). Please confirm.`))}</div>`);
   if(e.hasTrip&&!e.tripOther&&e.tripOut.length) out.push(`<div class="note warn">${esc(both(`交通津貼有 ${e.tripOut.length} 位不在這個月的居服員名單，沒有計入：${names(e.tripOut)}。`,`${e.tripOut.length} transport names are not in this month’s worker list and are not counted: ${names(e.tripOut)}.`))}</div>`);
   if(e.hasAdds||e.hasDeds) out.push(`<div class="muted" style="font-size:12.5px">${esc(both(`${d.mo} 的加項清冊：${e.addN} 位居服員有加項；扣項清冊：${e.dedN} 位有扣項。其他人（${e.addSkip+e.dedSkip} 筆人員）不是這頁的居服員，沒有計入。`,`${d.mo} additions list: ${e.addN} workers; deductions list: ${e.dedN}. ${e.addSkip+e.dedSkip} other people are not workers on this page and are skipped.`))}</div>`);
-  if(e.statDed) out.push(`<div class="note warn">${esc(e.autoMode?both(`扣項清冊裡有 ${e.statDed} 筆是手動登錄的勞保、健保、勞退代扣：有投保資料的 ${e.insN} 位改用自動計算（他們在清冊上的那幾筆不會再扣一次），沒有投保資料的仍照清冊扣。`,`The deductions list has ${e.statDed} hand-keyed labor/health/pension rows: the ${e.insN} workers with insurance data use the automatic calculation (their listed rows are not deducted again); the others follow the list.`):both(`扣項清冊裡有 ${e.statDed} 筆是手動登錄的勞保、健保、勞退代扣，目前照清冊扣。要改成自動計算，請在下方「勞健退代扣」填投保資料並選「自動計算」；系統只採用其中一邊，不會重複扣。`,`The deductions list has ${e.statDed} hand-keyed labor/health/pension rows and they are applied as listed. To calculate automatically, fill in the insurance data under “Insurance withholding” below and choose automatic; only one side is used, never both.`))}</div>`);
+  if(e.statDed) out.push(`<div class="note warn">${esc(e.autoMode?both(`扣項清冊裡有 ${e.statDed} 筆是手動登錄的勞保、健保、勞退代扣：有投保資料的 ${e.insN} 位改用自動計算（他們在清冊上的那幾筆不會再扣一次），沒有投保資料的仍照清冊扣。`,`The deductions list has ${e.statDed} hand-keyed labor/health/pension rows: the ${e.insN} workers with insurance data use the automatic calculation (their listed rows are not deducted again); the others follow the list.`):both(`扣項清冊裡有 ${e.statDed} 筆是手動登錄的勞保、健保、勞退代扣，目前照清冊扣（依帳單、遞延一個月）。下方「勞健退核對」的自動計算只供核對帳單；要在帳單還沒到時先預扣，才填投保資料並選「改用自動計算」，系統只採用其中一邊，不會重複扣。`,`The deductions list has ${e.statDed} hand-keyed labor/health/pension rows and they are applied as listed (from the bill, one month later). The automatic figures in “Insurance check” below are only for checking the bill; to pre-withhold before the bill arrives, fill in the insurance data and choose the automatic figures; only one side is used, never both.`))}</div>`);
   if(e.leadSkip) out.push(`<div class="note">${esc(both(`已勾「組長」的居服員，加項清冊裡的「組長津貼」${e.leadSkip} 筆不再計入（改用拆帳金額表的 4%），避免重複。`,`For workers marked as team lead, ${e.leadSkip} “組長津貼” rows in the additions list are not counted (the pay table’s 4% is used instead) to avoid double counting.`))}</div>`);
   return out.join('');
 }
 /* 勞健退代扣：每位居服員的投保資料（頁面填寫，或同一本活頁簿的「投保資料」工作表匯入）、自動計算與清冊手動登錄的對照 */
 function splitInsCard(d){
+  const diffN=d.workers.filter(w=>w.auto&&w.man&&w.auto.total!==w.man).length;
   const mo=d.mo, I=state.splitIns||{}, L=insAmts('labor',mo), H=insAmts('health',mo), P=insAmts('pension',mo), maxDep=insRate(mo).health.maxDep;
   const sel=(w,f,arr,v,zh,en)=>`<select data-sins="${esc(w.k)}" data-f="${f}" data-name="${esc(w.n)}" aria-label="${esc(w.n+' '+both(zh,en))}"><option value="0">${esc(both('未投保','None'))}</option>${arr.map(g=>`<option ${g==v?'selected':''}>${g}</option>`).join('')}</select>`;
   const inp=(w,f,v,min,max,zh,en,ph)=>`<input type="number" data-sins="${esc(w.k)}" data-f="${f}" data-name="${esc(w.n)}" value="${v===''||v==null?'':v}" min="${min}" max="${max}" step="1" placeholder="${ph||''}" style="width:64px" aria-label="${esc(w.n+' '+both(zh,en))}">`;
   const rows=d.workers.map(w=>{ const i=I[w.k]||{}, a=w.auto, diff=a&&w.man?a.total-w.man:null;
     return `<tr><td>${esc(w.n)}</td><td>${sel(w,'labor',L,i.labor,'勞保投保薪資','Labor insured')}</td><td>${sel(w,'health',H,i.health,'健保投保金額','Health insured')}</td><td>${inp(w,'dep',i.dep||0,0,maxDep,'眷屬口數','Dependants')}</td><td>${sel(w,'pension',P,i.pension,'勞退提繳工資','Pension wage')}</td><td>${inp(w,'selfPct',i.selfPct||0,0,6,'勞退自提%','Voluntary %')}</td><td>${inp(w,'days',i.days,0,30,'投保日數','Insured days','30')}</td>`+
       `<td class="num">${a?money(a.total)+'<div class="muted" style="font-size:11.5px">'+esc(both('勞保','Lab')+' '+a.lab+'・'+both('健保','Hlth')+' '+a.hel+'・'+both('勞退','Pen')+' '+a.pen)+'</div>':'—'}</td><td class="num">${w.man?money(w.man):'—'}</td><td class="num">${diff==null?'—':diff===0?'0':`<span class="chip warn">${diff>0?'+':'−'}${money(Math.abs(diff))}</span>`}</td></tr>`; }).join('');
-  return `<details id="splitInsBox" ${state.splitInsOpen?'open':''} style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><summary style="cursor:pointer;font-weight:600">${esc(both('勞健退代扣（自動計算）','Insurance withholding (automatic)'))} <span class="muted" style="font-weight:400">${esc(both(`有投保資料：${d.ex.insN}／${d.workers.length} 位`,`With insurance data: ${d.ex.insN}/${d.workers.length}`))}</span></summary>
+  return `<details id="splitInsBox" ${state.splitInsOpen?'open':''} style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><summary style="cursor:pointer;font-weight:600">${esc(both('勞健退核對（自動計算，供核對帳單）','Insurance check (automatic, for checking the bill)'))} <span class="muted" style="font-weight:400">${esc(both(`有投保資料：${d.ex.insN}／${d.workers.length} 位・與清冊有差異：${diffN} 位`,`With insurance data: ${d.ex.insN}/${d.workers.length} · differing from the list: ${diffN}`))}</span></summary>
     <div style="display:grid;gap:8px;margin-top:8px">
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><label class="muted" for="splitInsMode" style="font-size:12.5px">${esc(both('代扣方式','Withholding'))}</label>
-        <select id="splitInsMode"><option value="list" ${d.ex.autoMode?'':'selected'}>${esc(both('照扣項清冊（預設）','Follow the deductions list (default)'))}</option><option value="auto" ${d.ex.autoMode?'selected':''}>${esc(both('自動計算（有投保資料的人）','Automatic (workers with insurance data)'))}</option></select></div>
-      <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('個人負擔：勞保（含就業保險）20%、健保 30%（含眷屬口數）、勞退自提；職災保險由雇主全額負擔，不扣員工。級距與費率用「勞健退」頁的版本（依月份生效）。勞保、勞退依「投保日數 ÷ 30」計（部分月份），健保整月不按日數（待確認）；沒填日數視為整月。投保資料也可以放在同一本活頁簿的「投保資料」工作表（欄：姓名、勞保投保薪資、健保投保金額、眷屬口數、勞退提繳工資、自提%、投保日數）一次匯入。投保資料只留在這個瀏覽器，不會上傳。','Employee share: labor insurance incl. employment insurance 20%, health 30% (× dependants), voluntary pension; occupational accident insurance is fully paid by the employer. Grades and rates follow the version effective for the month on the insurance page. Labor insurance and pension are prorated by insured days ÷ 30, health insurance is charged for the whole month (to confirm); blank days mean the whole month. The data can also be imported from an “投保資料” sheet in the same workbook. It stays in this browser and is never uploaded.'))}</div>
-      <div class="tablewrap" style="max-height:340px;overflow:auto"><table class="todotbl"><thead><tr><th>${bi('居服員','Worker')}</th><th>${bi('勞保投保薪資','Labor insured')}</th><th>${bi('健保投保金額','Health insured')}</th><th>${bi('眷屬','Dep.')}</th><th>${bi('勞退提繳工資','Pension wage')}</th><th>${bi('自提%','Self %')}</th><th>${bi('投保日數','Days')}</th><th>${bi('自動計算','Automatic')}</th><th>${bi('清冊登錄','Listed')}</th><th>${bi('差異','Diff.')}</th></tr></thead><tbody>${rows}</tbody></table></div></div></details>`;
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><label class="muted" for="splitInsMode" style="font-size:12.5px">${esc(both('扣款依據','Basis'))}</label>
+        <select id="splitInsMode"><option value="list" ${d.ex.autoMode?'':'selected'}>${esc(both('照扣項清冊（帳單登錄的金額，正式扣款，預設）','Follow the deductions list (amounts keyed from the bill; the real deduction; default)'))}</option><option value="auto" ${d.ex.autoMode?'selected':''}>${esc(both('改用自動計算（預扣或帳單還沒到時的參考，只有填了投保資料的人）','Use the automatic figures (a stand-in when the bill has not arrived; only workers with insurance data)'))}</option></select></div>
+      <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('會議決定（11/25）：勞保與健保的員工自付額「收到帳單後再扣」，遞延一個月、依帳單金額，不預扣，所以正式扣款是「扣項清冊」裡依帳單登錄的金額。這一區的自動計算是用來核對帳單有沒有算錯，或離職等帳單還沒到的情況先預扣時當參考；差異欄會標出和清冊不一樣的人。個人負擔：勞保（含就業保險）20%、健保 30%（含眷屬口數）、勞退自提；職災保險由雇主全額負擔，不扣員工。級距與費率用「勞健退」頁的版本（依月份生效）。勞保、勞退依「投保日數 ÷ 30」計（部分月份），健保整月不按日數（待確認）；沒填日數視為整月。投保資料也可以放在同一本活頁簿的「投保資料」工作表（欄：姓名、勞保投保薪資、健保投保金額、眷屬口數、勞退提繳工資、自提%、投保日數）一次匯入。投保資料只留在這個瀏覽器，不會上傳。','Agreed on 25 Nov: the employee share of labor and health insurance is deducted after the bill arrives, one month later and at the billed amount, with no pre-withholding, so the real deduction is what is keyed from the bill into the deductions list. The automatic figures here are for checking the bill, or as a stand-in when the bill has not arrived (e.g. a leaver); the difference column marks anyone who differs from the list. Employee share: labor insurance incl. employment insurance 20%, health 30% (× dependants), voluntary pension; occupational accident insurance is fully paid by the employer. Grades and rates follow the version effective for the month on the insurance page. Labor insurance and pension are prorated by insured days ÷ 30, health insurance is charged for the whole month (to confirm); blank days mean the whole month. The data can also be imported from an “投保資料” sheet in the same workbook. It stays in this browser and is never uploaded.'))}</div>
+      <div class="tablewrap" style="max-height:340px;overflow:auto"><table class="todotbl"><thead><tr><th>${bi('居服員','Worker')}</th><th>${bi('勞保投保薪資','Labor insured')}</th><th>${bi('健保投保金額','Health insured')}</th><th>${bi('眷屬','Dep.')}</th><th>${bi('勞退提繳工資','Pension wage')}</th><th>${bi('自提%','Self %')}</th><th>${bi('投保日數','Days')}</th><th>${bi('自動計算（核對用）','Automatic (check)')}</th><th>${bi('清冊登錄（依帳單）','Listed (from the bill)')}</th><th>${bi('差異','Diff.')}</th></tr></thead><tbody>${rows}</tbody></table></div></div></details>`;
 }
 /* 設定頁對應的月份：和拆帳制計薪畫面看的是同一個月（有匯入就用匯入檔的月份，否則用目前計薪月份） */
 function splitCfgMonth(){ const g=state.svcImp&&state.svcImp.sp?Object.keys(state.svcImp.sp).sort():[]; return g.includes(state.splitMonth)?state.splitMonth:(g.length?g[g.length-1]:payDefault()); }
