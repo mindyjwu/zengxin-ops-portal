@@ -111,6 +111,9 @@ nav.tabs button[aria-current="true"]{color:var(--accent);font-weight:700}
 .ver{text-align:center;font-size:12px;padding:0 16px calc(80px + env(safe-area-inset-bottom))}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--ground);padding:10px 16px;border-radius:99px;font-size:14px;z-index:9;max-width:90%;text-align:center}
 @media (prefers-reduced-motion: no-preference){ .punch{transition:transform .08s} }
+/* 申請單：簽核進度與逾期 */
+.steps{font-size:13px;line-height:1.8;margin-top:4px;color:var(--ink-2,inherit)}
+.steps b{font-weight:600}
 </style>
 </head>
 <body>
@@ -139,7 +142,7 @@ const SHIFTS = {
 };
 const shiftSpan = sh => sh.segs.map((g,i)=>g[0]&&g[1]?`${g[0]}–${g[1]}`:`第 ${i+1} 段 ${sh.hours?sh.hours[i]+' 小時':''}`).join('、');
 const LEAVE_TYPES = ['特休','病假','事假','家庭照顧假','生理假','婚假','一類喪假（8 日）','二類喪假（6 日）','三類喪假（3 日）','產假（女）','產假 4 週（女）','產假 1 週（女）','產假 5 日（女）','產檢假（女）','陪產檢及陪產假（男）','公傷病假','公假','天災停班'];
-const TABS = [{id:'punch',zh:'打卡',ic:'⏱'},{id:'hours',zh:'工時',ic:'🗒'},{id:'leave',zh:'請假',ic:'🌴'},{id:'cal',zh:'月曆',ic:'📅'}];
+const TABS = [{id:'punch',zh:'打卡',ic:'⏱'},{id:'hours',zh:'工時',ic:'🗒'},{id:'leave',zh:'請假',ic:'🌴'},{id:'cal',zh:'月曆',ic:'📅'},{id:'biz',zh:'申請單',ic:'📝'}];
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -148,12 +151,40 @@ const WD = ['日','一','二','三','四','五','六'];
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now = () => new Date();
 const fmtH = m => (Math.round(m/6)/10).toFixed(1);       // 分鐘 → 小時（一位小數）
+const WORK_DAY_H = 8;
+/* 請假時數的顯示：天＋小時（1 天 = 8 小時），和營運入口一致，不用小數天。例：10 → 1天2小時、4 → 4小時、16 → 2天、10.5 → 1天2.5小時。計算仍以小時為準。 */
+function fmtDH(h){ h=+h||0; if(h<0) return '-'+fmtDH(-h); const t=Math.round(h*10), per=WORK_DAY_H*10, d=Math.floor(t/per), r=(t-d*per)/10; if(!d) return r+'小時'; if(!r) return d+'天'; return d+'天'+r+'小時'; }
+const OT_MONTH_CAP_H = 46;                                // 每月加班上限（和營運入口一致）
+const addDay = (s,n) => { const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return ymd(d); };
+const weekdaysIn = (from,to) => { const out=[]; for(let d=from; d<=to; d=addDay(d,1)){ const w=new Date(d+'T00:00:00').getDay(); if(w!==0&&w!==6) out.push(d); } return out; };
+const slotOf = (a,b) => [toMin(a), toMin(b)<=toMin(a)?toMin(b)+1440:toMin(b)];     // 跨夜（22:00–02:00）把結束加一天
+const slotsClash = (a,b) => a[0]<b[1] && a[1]>b[0];
 
 /* ---------- 狀態（只存在這支手機的瀏覽器） ---------- */
 const KEY='zx-m-state-v1';
-let S = {tab:'punch', punches:{}, ot:[], fix:[], leave:[], sel:null, hoursView:'ot', err:'', shift:'normal'};
+/* 簽核申請單（報價單、出差申請、零佣金申請）：欄位與營運入口一致；簽核路徑示範用「照服員」在組織圖 V3 往上的職位。
+   金額門檻與辦理期限需求端還沒提供：每一層都要簽、辦理期限暫定 3 天（和營運入口的暫定值一致）。 */
+const BIZ_KINDS = {
+  quote:{zh:'報價單', fields:[{k:'who',zh:'對象／案名',req:1},{k:'amount',zh:'報價金額（元）',type:'number',req:1},{k:'note',zh:'說明'}]},
+  trip2:{zh:'出差申請', fields:[{k:'dest',zh:'出差地點',req:1},{k:'from',zh:'出發日',type:'date',req:1},{k:'to',zh:'返回日',type:'date',req:1},{k:'amount',zh:'預估費用（元）',type:'number',req:1},{k:'note',zh:'事由',req:1}]},
+  zero:{zh:'零佣金申請', fields:[{k:'who',zh:'對象／案名',req:1},{k:'amount',zh:'涉及金額（元）',type:'number',req:1},{k:'note',zh:'原因',req:1}]}
+};
+const BIZ_CHAIN = ['日照社工','日照主管（業務負責人）','管理者','老闆'];
+const BIZ_DUE_DAYS = 3;
+const BIZ_STATUS = {pending:{zh:'簽核中',cls:'warn'}, approved:{zh:'已核准',cls:'ok'}, closed:{zh:'已結案',cls:''}, rejected:{zh:'已駁回',cls:'crit'}, withdrawn:{zh:'已抽單',cls:''}};
+const bizMoney = n => 'NT$ '+Number(n||0).toLocaleString('en-US');
+const bizDue = r => addDay(r.filed, BIZ_DUE_DAYS);
+const bizLateDays = r => r.status==='pending' && ymd(now())>bizDue(r) ? Math.round((new Date(ymd(now())+'T00:00:00')-new Date(bizDue(r)+'T00:00:00'))/86400000) : 0;
+function bizSeeds(){
+  const back=n=>addDay(ymd(now()),-n);
+  return [
+    {id:'Q1',kind:'trip2',filed:back(10),amount:1800,f:{dest:'台北市・外部教育訓練',from:back(-7),to:back(-7),note:'長照機構評鑑說明會'},steps:BIZ_CHAIN.map(r=>({role:r,st:'ok'})),status:'approved',demo:true},
+    {id:'Q2',kind:'quote',filed:back(8),amount:85000,f:{who:'示範對象・居家服務方案',note:'年度合約報價'},steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i===0?'ok':'wait'})),status:'pending',demo:true}
+  ];
+}
+let S = {tab:'punch', punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
 function load(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j&&typeof j==='object') S={...S,...j,tab:'punch',err:'',sel:null}; }catch(e){} }
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,shift:S.shift})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,shift:S.shift})); }catch(e){} }
 function toast(m){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
 
 /* ---------- 示範出勤紀錄：本月、今天以前，依日期固定產生（不是真實資料） ---------- */
@@ -203,7 +234,7 @@ function render(){
   document.getElementById('ver').textContent=`手機版 v${APP_VERSION}・修訂 ${APP_REVISION}`;
   document.getElementById('tabs').innerHTML=TABS.map(t=>`<button data-tab="${t.id}" aria-current="${S.tab===t.id}"><span aria-hidden="true">${t.ic}</span>${t.zh}</button>`).join('');
   const v=document.getElementById('view');
-  v.innerHTML=`<div class="demo">示範版：人物與出勤資料是虛構的；不會使用手機定位或相機，資料只存在這支手機的瀏覽器。</div>`+({punch:vPunch,hours:vHours,leave:vLeave,cal:vCal}[S.tab])();
+  v.innerHTML=`<div class="demo">示範版：人物與出勤資料是虛構的；不會使用手機定位或相機，資料只存在這支手機的瀏覽器。</div>`+({punch:vPunch,hours:vHours,leave:vLeave,cal:vCal,biz:vBiz}[S.tab])();
   bind();
   const themeLabel={auto:'自動',light:'日間',dark:'夜間'}[themePref()]; document.getElementById('themeBtn').textContent=themeLabel;
 }
@@ -258,7 +289,7 @@ function vHours(){
 }
 const todayStr=()=>ymd(now());
 function formOT(){ return `<h2>加班單</h2><form id="otForm" novalidate>
-  <label for="otDate">日期</label><input type="date" id="otDate" value="${todayStr()}">
+  <label for="otDate">日期</label><input type="date" id="otDate" value="${todayStr()}" max="${todayStr()}">
   <div class="grid2"><div><label for="otFrom">開始</label><input type="time" id="otFrom" value="17:00"></div><div><label for="otTo">結束</label><input type="time" id="otTo" value="19:00"></div></div>
   <label for="otWhy">事由</label><textarea id="otWhy" lang="zh-Hant" placeholder="例如：個案家屬臨時需要協助"></textarea>
   <div class="err" id="otErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出加班單</button></form>`; }
@@ -271,16 +302,34 @@ function vLeave(){
   const mine=S.leave.slice().reverse();
   const seed=[{type:'特休',from:'2026-09-14',to:'2026-09-14',hours:8,reason:'家人聚會',status:'已核准'}];
   return `
-  <section class="card"><h2>剩餘假別（示範數字）</h2><div class="grid2"><div class="stat"><div class="k">特休（小時）</div><div class="v">${40-S.leave.filter(l=>l.type==='特休'&&l.status!=='已撤回').reduce((a,l)=>a+l.hours,0)}</div></div><div class="stat"><div class="k">待簽核</div><div class="v">${S.leave.filter(l=>l.status==='待簽核').length}</div></div></div>
+  <section class="card"><h2>剩餘假別（示範數字）</h2><div class="grid2"><div class="stat"><div class="k">特休（剩餘）</div><div class="v" id="annualLeft">${fmtDH(40-S.leave.filter(l=>l.type==='特休'&&l.status!=='已撤回').reduce((a,l)=>a+l.hours,0))}</div></div><div class="stat"><div class="k">待簽核</div><div class="v">${S.leave.filter(l=>l.status==='待簽核').length}</div></div></div>
     <div class="muted" style="margin-top:8px">假別、額度與給薪規則以主管機關規定與公司規則為準，正式版由人資設定。這裡的數字只是示範。</div></section>
   <section class="card"><h2>請假申請</h2><form id="lvForm" novalidate>
     <label for="lvType">假別</label><select id="lvType">${LEAVE_TYPES.map(t=>`<option>${t}</option>`).join('')}</select>
     <div class="grid2"><div><label for="lvFrom">從</label><input type="date" id="lvFrom" value="${todayStr()}"></div><div><label for="lvTo">到</label><input type="date" id="lvTo" value="${todayStr()}"></div></div>
-    <label for="lvH">時數（小時）</label><input type="number" id="lvH" inputmode="decimal" min="0.5" step="0.5" value="8">
+    <label for="lvH">時數（小時，1 天 = ${WORK_DAY_H} 小時）</label><input type="number" id="lvH" inputmode="decimal" min="0.5" step="0.5" value="8"><div class="muted" id="lvCalc" aria-live="polite">＝ ${fmtDH(8)}</div>
     <label for="lvWhy">事由</label><textarea id="lvWhy" lang="zh-Hant" placeholder="例如：回診"></textarea>
     <div class="err" id="lvErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出請假</button></form></section>
-  <section class="card"><h2>我的請假</h2>${[...mine,...seed].map((l,i)=>`<div class="row"><div class="l"><b>${esc(l.type)}</b> ${esc(l.from.slice(5).replace('-','/'))}${l.to!==l.from?'–'+esc(l.to.slice(5).replace('-','/')):''}・${l.hours} 小時<div class="muted">${esc(l.reason)}</div></div>
+  <section class="card"><h2>我的請假</h2>${[...mine,...seed].map((l,i)=>`<div class="row"><div class="l"><b>${esc(l.type)}</b> ${esc(l.from.slice(5).replace('-','/'))}${l.to!==l.from?'–'+esc(l.to.slice(5).replace('-','/')):''}・${fmtDH(l.hours)}<div class="muted">${esc(l.reason)}</div></div>
     <div style="text-align:right"><span class="chip ${l.status==='已核准'?'ok':l.status==='已撤回'?'':'warn'}">${esc(l.status)}</span>${l.status==='待簽核'&&i<mine.length?`<div><button class="btn ghost" style="margin-top:6px;min-height:44px" data-withdraw="${S.leave.length-1-i}">撤回</button></div>`:''}</div></div>`).join('')}</section>`;
+}
+function vBiz(){
+  const kind=BIZ_KINDS[S.bizKind]?S.bizKind:'quote', K=BIZ_KINDS[kind], mine=S.biz.slice().reverse();
+  const fld=f=>`<label for="bz_${f.k}">${f.zh}${f.req?'（必填）':''}</label>${f.k==='note'&&kind!=='trip2'||f.k==='note'?`<textarea id="bz_${f.k}" lang="zh-Hant"></textarea>`:`<input id="bz_${f.k}" type="${f.type||'text'}" ${f.type==='number'?'inputmode="numeric" min="0" step="1"':''} ${f.type==='date'?`value="${todayStr()}"`:''} lang="zh-Hant">`}`;
+  const steps=r=>r.steps.map(x=>`<span>${x.st==='ok'?'✓':x.st==='no'?'✗':'○'} ${esc(x.role)}</span>`).join(' → ');
+  const card=r=>{ const st=BIZ_STATUS[r.status]||BIZ_STATUS.pending, late=bizLateDays(r), k=BIZ_KINDS[r.kind]||{zh:r.kind};
+    return `<div class="row" data-biz="${esc(r.id)}"><div class="l"><b>${esc(r.id)}　${esc(k.zh)}</b>${r.demo?' <span class="chip">示範單</span>':''}<div class="muted">${esc(r.f.who||r.f.dest||'')}${r.f.who||r.f.dest?'・':''}${bizMoney(r.amount)}</div>
+      <div class="steps" aria-label="簽核進度">${steps(r)}</div>
+      <div class="muted">送出 ${esc(r.filed.slice(5).replace('-','/'))}・辦理期限 ${esc(bizDue(r).slice(5).replace('-','/'))}（暫定 ${BIZ_DUE_DAYS} 天）</div></div>
+      <div style="text-align:right"><span class="chip ${st.cls}">${st.zh}</span>${late?`<div><span class="chip crit">逾期 ${late} 天</span></div>`:''}
+        ${r.status==='pending'?`<div><button class="btn ghost" style="margin-top:6px;min-height:44px" data-bizwd="${esc(r.id)}">抽單</button></div>`:''}${r.status==='approved'?`<div><button class="btn ghost" style="margin-top:6px;min-height:44px" data-bizclose="${esc(r.id)}">結案</button></div>`:''}</div></div>`; };
+  return `
+  <section class="card"><div class="seg" role="group" aria-label="申請單類型">${Object.entries(BIZ_KINDS).map(([k,v])=>`<button data-bk="${k}" aria-pressed="${k===kind}">${v.zh}</button>`).join('')}</div>
+    <h2>${K.zh}</h2><form id="bizForm" data-kind="${kind}" novalidate>${K.fields.map(fld).join('')}
+    <div class="muted" style="margin:8px 0">簽核路徑（示範：照服員，依組織圖 V3）：<span class="steps">${BIZ_CHAIN.map(r=>esc(r)).join(' → ')}</span>。圖上有、但目前沒有人的職位會自動略過；實際簽核人依營運入口的組織圖。金額門檻還沒訂：暫時每一層都要簽。</div>
+    <div class="err" id="bizErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出${K.zh}</button></form></section>
+  <section class="card"><h2>我的申請單</h2>${mine.length?mine.map(card).join(''):'<div class="muted">還沒有申請單</div>'}
+    <div class="muted" style="margin-top:8px">手機版先讓你送單、看進度與逾期、抽單與結案；主管在營運入口簽核（這個示範版沒有主管端）。</div></section>`;
 }
 function vCal(){
   const n=now(), y=n.getFullYear(), m=n.getMonth(), first=new Date(y,m,1).getDay(), days=monthDays(), t=ymd(n);
@@ -321,16 +370,41 @@ function bind(){
   document.getElementById('themeBtn').onclick=cycleTheme;
   const val=id=>document.getElementById(id).value;
   const otf=document.getElementById('otForm'); if(otf) otf.onsubmit=e=>{ e.preventDefault();
-    const err=need(val('otWhy'),'請填寫事由')||need(val('otDate'),'請選日期')||need(val('otFrom'),'請選開始時間')||need(val('otTo'),'請選結束時間');
+    let err=need(val('otWhy'),'請填寫事由')||need(val('otDate'),'請選日期')||need(val('otFrom'),'請選開始時間')||need(val('otTo'),'請選結束時間');
     let mins=toMin(val('otTo')||'0:0')-toMin(val('otFrom')||'0:0'); if(mins<=0) mins+=1440;
+    if(!err&&val('otDate')>todayStr()) err='加班單是事後申請，不能選還沒到的日期；還沒發生的加班請到營運入口用「預先加班單」';
+    if(!err){ const live=S.ot.filter(o=>o.status!=='已撤回'), clash=live.find(o=>o.date===val('otDate')&&slotsClash(slotOf(val('otFrom'),val('otTo')),slotOf(o.from,o.to)));
+      if(clash) err=`和已送出的加班單（${clash.date.slice(5).replace('-','/')} ${clash.from}–${clash.to}）時段重疊；要改請先把那張抽單`;
+      else { const used=live.filter(o=>o.date.slice(0,7)===val('otDate').slice(0,7)).reduce((a,o)=>a+o.hours,0); if(used+Math.round(mins/6)/10>OT_MONTH_CAP_H) err=`超過每月 ${OT_MONTH_CAP_H} 小時加班上限（這個月已申請 ${used.toFixed(1)} 小時）`; } }
     if(err||mins<=0){ S.err=err||'時間不正確'; document.getElementById('otErr').textContent=S.err; return; }
     S.ot.push({date:val('otDate'),from:val('otFrom'),to:val('otTo'),hours:Math.round(mins/6)/10,reason:val('otWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('加班單已送出，等主管簽核'); };
   const fxf=document.getElementById('fixForm'); if(fxf) fxf.onsubmit=e=>{ e.preventDefault();
     const err=need(val('fxWhy'),'請填寫事由')||need(val('fxDate'),'請選日期')||need(val('fxTime'),'請選時間');
     if(err){ S.err=err; document.getElementById('fxErr').textContent=err; return; }
     S.fix.push({date:val('fxDate'),kind:val('fxKind'),time:val('fxTime'),reason:val('fxWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('補刷卡已送出，等主管簽核'); };
+  const lvh=document.getElementById('lvH'); if(lvh) lvh.oninput=()=>{ const c=document.getElementById('lvCalc'); if(c) c.textContent='＝ '+fmtDH(parseFloat(lvh.value)||0); };   // 只改文字，不重畫，避免打斷輸入
+  document.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{ S.bizKind=b.dataset.bk; S.err=''; render(); });
+  document.querySelectorAll('[data-bizwd]').forEach(b=>b.onclick=()=>{ const r=S.biz.find(x=>x.id===b.dataset.bizwd); if(r&&r.status==='pending'){ r.status='withdrawn'; save(); render(); toast(r.id+' 已抽單'); } });
+  document.querySelectorAll('[data-bizclose]').forEach(b=>b.onclick=()=>{ const r=S.biz.find(x=>x.id===b.dataset.bizclose); if(r&&r.status==='approved'){ r.status='closed'; save(); render(); toast(r.id+' 已結案'); } });
+  const bzf=document.getElementById('bizForm'); if(bzf) bzf.onsubmit=e=>{ e.preventDefault();
+    const kind=bzf.dataset.kind, K=BIZ_KINDS[kind], f={}; let err='';
+    K.fields.forEach(x=>{ const v=String(val('bz_'+x.k)||'').trim(); f[x.k]=v; if(!err&&x.req&&!v) err=`請填寫${x.zh.replace(/（元）/,'')}`; });
+    const amount=f.amount===''||f.amount==null?0:Number(f.amount);
+    if(!err&&K.fields.some(x=>x.k==='amount')&&(!isFinite(amount)||amount<0)) err='金額要是 0 以上的數字';
+    if(!err&&kind==='trip2'&&f.to<f.from) err='返回日不能早於出發日';
+    if(err){ S.err=err; document.getElementById('bizErr').textContent=err; return; }
+    const n=Math.max(0,...S.biz.map(r=>+String(r.id).slice(1)||0))+1; delete f.amount;
+    S.biz.push({id:'Q'+n,kind,filed:todayStr(),amount,f,steps:BIZ_CHAIN.map(r=>({role:r,st:'wait'})),status:'pending'}); S.err=''; save(); render(); toast(`${K.zh}已送出，等主管簽核`); };
   const lvf=document.getElementById('lvForm'); if(lvf) lvf.onsubmit=e=>{ e.preventDefault();
-    const h=parseFloat(val('lvH')), err=need(val('lvWhy'),'請填寫事由')||(val('lvTo')<val('lvFrom')?'結束日期不能早於開始日期':'')||(!(h>0)?'請填時數':'');
+    const h=parseFloat(val('lvH')), from=val('lvFrom'), to=val('lvTo'), days=from&&to&&to>=from?weekdaysIn(from,to):[];
+    let err=need(val('lvWhy'),'請填寫事由')||(to<from?'結束日期不能早於開始日期':'')||(!(h>0)?'請填時數':'')||(h>0&&Math.round(h*2)!==h*2?'時數最小單位是 0.5 小時':'');
+    if(!err&&!days.length) err='選的日期都是休息日（週六、週日），不用請假';
+    if(!err&&h>days.length*WORK_DAY_H) err=`時數超過這段期間的上班時數（${days.length} 個上班日 × ${WORK_DAY_H} 小時 = ${days.length*WORK_DAY_H} 小時）`;
+    if(!err){                                              // 同一天已經請的假加上這張，不能超過一天 8 小時（已撤回的不算）
+      const load={}; S.leave.filter(l=>l.status!=='已撤回').forEach(l=>{ const ds=weekdaysIn(l.from,l.to); ds.forEach(d=>{ load[d]=(load[d]||0)+l.hours/ds.length; }); });
+      const over=days.find(d=>(load[d]||0)+h/days.length>WORK_DAY_H+0.001);
+      if(over) err=`${over.slice(5).replace('-','/')} 已經有假單，加起來超過一天 ${WORK_DAY_H} 小時；要改請先把那張撤回`;
+    }
     if(err){ S.err=err; document.getElementById('lvErr').textContent=err; return; }
     S.leave.push({type:val('lvType'),from:val('lvFrom'),to:val('lvTo'),hours:h,reason:val('lvWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('請假已送出，等主管簽核'); };
 }
@@ -340,7 +414,7 @@ function syncPending(){ if(!navigator.onLine) return 0; let c=0; Object.values(S
 window.addEventListener('online',()=>{ syncPending(); render(); });
 window.addEventListener('offline',()=>{ if(S.tab==='punch') render(); });
 setInterval(()=>{ const c=document.getElementById('clk'); if(c){ const n=now(); c.textContent=`${hm(n)}:${pad(n.getSeconds())}`; } },1000);
-load(); syncPending(); render();
+load(); if(!Array.isArray(S.biz)){ S.biz=bizSeeds(); save(); } syncPending(); render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
