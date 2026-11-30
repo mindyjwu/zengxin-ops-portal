@@ -2342,12 +2342,12 @@ const INS_RATES = [
    src:['勞動部：115 年勞工保險費率合計 12.5%（普通事故 11.5% ＋ 就業保險 1%），勞工 20%、雇主 70%、政府 10%',
         '健保署：一般保險費率 5.17%（行政院 114/12/31 核定維持），平均眷口數 0.56（113/1/1 起），勞工 30%、雇主 60%、政府 10%；眷屬最多計 3 口',
         '勞工退休金條例：雇主每月至少提繳 6%，勞工可在 6% 內自願提繳'],
-   note:'勞保與就保合併計算後四捨五入至元（尾數處理尚未與勞保局帳單核對）；健保雇主負擔＝投保金額 × 5.17% × 60% × (1＋0.56)，四捨五入。'},
+   note:'勞保與就保「分開」取到小數第 4 位、四捨五入至元後相加（已對照勞保局「保費計算說明（115 年 1 月起）」的算例）；健保雇主負擔＝投保金額 × 5.17% × 60% × (1＋0.56)，四捨五入。'},
   {eff:'2027-01-01', ok:false,
    labor:{ord:0.12, emp:0.01, ee:0.2, er:0.7, gov:0.1}, health:{rate:0.0517, ee:0.3, er:0.6, gov:0.1, avgDep:0.56, maxDep:3}, pension:{er:0.06, eeMax:0.06},
-   src:['勞保局公告：116 年 1 月 1 日起勞保費率合計調升為 13%（其中 1% 為就業保險）；各報導對普通事故與就保如何拆分說法不一，以勞保局正式公告為準',
+   src:['勞保局「保費計算說明（116 年 1 月起）」算例：普通事故 12%、就業保險 1%、合計 13%（已對照；勞保部分查證，健保部分仍未）',
         '健保費率與平均眷口數：目前未見 116 年的新公告，暫沿用 115 年，公告後再更新'],
-   note:'尚未查證：116 年費率拆分、健保費率與眷口數，請人資對照公告確認後再使用。'}
+   note:'勞保的拆分（普通事故 12%＋就保 1%）已對照勞保局說明；尚未查證：116 年健保費率與眷口數，請人資對照公告確認後再使用。'}
 ];
 const insDate = m => m.length===7 ? m+'-01' : m;
 const insLive = kind => INS_TABLES[kind].filter(x=>!x.void);   // 已作廢的版本不再使用，但紀錄保留
@@ -2462,9 +2462,17 @@ function insLaborGrade(ver, pay, partTime){
   return insGrade(ver,pay);
 }
 /* 每月保費：勞保（個人 20%、雇主 70%）、健保（個人 30% 含眷屬、雇主 60% × (1＋平均眷口數)）、勞退（雇主 6%、個人自提）、職災（雇主，單位費率） */
+/* 勞保費（勞保局「保費計算說明」）：普通事故與就業保險「分開」算：每一項先取到小數第 4 位（第 5 位無條件捨去），再角以下四捨五入成整數元（小於 1 元算 1 元），最後兩項相加；
+   月中加退保按「投保日數 ÷ 30」。個人 20%、單位 70%；職災險另算（費率依單位而定，見 occ）。 */
+const insTrunc4 = x => Math.floor(x*10000+1e-7)/10000;
+function insLab(month, labor, days=30){
+  const L=insRate(month).labor; if(!labor||!days) return {ee:0, er:0};
+  const part=(rate,share)=>{ const v=insTrunc4(labor*rate*share*days/30); return v>0?Math.max(1,Math.round(v)):0; };
+  return {ee:part(L.ord,L.ee)+part(L.emp,L.ee), er:part(L.ord,L.er)+part(L.emp,L.er)};
+}
 function insCalc(month, {labor=0, health=0, pension=0, dep=0, selfPct=0, unitId=''}){
   const R=insRate(month), L=R.labor, H=R.health, P=R.pension, rate=L.ord+L.emp, hd=Math.min(Math.max(+dep||0,0),H.maxDep);
-  const lab={amt:labor, rate, ee:labor?Math.round(labor*rate*L.ee):0, er:labor?Math.round(labor*rate*L.er):0};
+  const lab=Object.assign({amt:labor, rate}, insLab(month,labor,30));
   const e1=health?Math.round(health*H.rate*H.ee):0;
   const hel={amt:health, rate:H.rate, dep:hd, ee1:e1, ee:e1*(1+hd), er:health?Math.round(health*H.rate*H.er*(1+H.avgDep)):0};
   const pen={amt:pension, rate:P.er, selfPct:+selfPct||0, er:pension?Math.round(pension*P.er):0, ee:pension&&selfPct?Math.round(pension*selfPct/100):0};
@@ -7197,8 +7205,8 @@ function splitData(g){
     /* 勞健退自動代扣（個人負擔）：勞保、勞退依投保日數 ÷ 30 計，健保整月不按日數（待確認）；有投保資料、且選了「自動」才採用，沒有的照扣項清冊 */
     const I=insIn[k]; let auto=null;
     if(I&&(+I.labor||+I.health||+I.pension)){
-      const c=insCalc(mo,{labor:+I.labor||0,health:+I.health||0,pension:+I.pension||0,dep:+I.dep||0,selfPct:+I.selfPct||0}), f=Math.min(Math.max(I.days===''||I.days==null?30:+I.days,0),30)/30;
-      auto={lab:Math.round(c.lab.ee*f), hel:c.hel.ee, pen:Math.round(c.pen.ee*f)}; auto.total=auto.lab+auto.hel+auto.pen;
+      const c=insCalc(mo,{labor:+I.labor||0,health:+I.health||0,pension:+I.pension||0,dep:+I.dep||0,selfPct:+I.selfPct||0}), dd=Math.min(Math.max(I.days===''||I.days==null?30:+I.days,0),30), f=dd/30;
+      auto={lab:insLab(mo,+I.labor||0,dd).ee, hel:c.hel.ee, pen:Math.round(c.pen.ee*f)}; auto.total=auto.lab+auto.hel+auto.pen;
     }
     const man=Math.round(statM[k]||0), useAuto=autoMode&&!!auto, stat=useAuto?auto.total:man;
     return {n,k,pl,amt:w.amt,pay,bonus,rem,remN:w.rem,un,total,aa,trip,add,ded,isLead,leadAvail,lead,auto,man,stat,useAuto,net:total+lead+aa+trip+add-stat-ded};
@@ -7643,11 +7651,12 @@ function insQuarterSheets(qm){
 const insToolDefault = () => ({from:CUR_MONTH, to:CUR_MONTH, salary:'', labor:0, health:0, pension:0, dep:0, selfPct:0, start:'', end:'', hmode:'full'});
 const insToolIn = () => state.insTool || (state.insTool=insToolDefault());
 function insToolDays(month, start, end){
-  const [y,m]=month.split('-').map(Number), first=month+'-01', last=month+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0');
-  const a=start&&start>first?start:first, b=end&&end<last?end:last;
-  if(a>b) return 0;
-  if(a===first&&b===last) return 30;
-  return Math.min(30, Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5)+1);
+  /* 勞保局規則：不論大小月都以 30 日計。加保當月：加保日起算到月底（30、31 日加保都只算 1 日；2 月 28 日加保算 3 日）；
+     退保當月：當月 1 日起算到退保日（31 日退保算 30 日；2 月 28 日退保算 28 日）；同月加退保：加保日起算到退保日（日數以 30 為上限）。 */
+  if((start&&start.slice(0,7)>month)||(end&&end.slice(0,7)<month)) return 0;
+  const dn=d=>Math.min(+d.slice(8,10),30);
+  const a=start&&start.slice(0,7)===month?dn(start):1, b=end&&end.slice(0,7)===month?dn(end):30;
+  return Math.max(0,b-a+1);
 }
 function insToolCalc(inp){
   const errs=[], rows=[], ok=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v||'');
@@ -7664,7 +7673,7 @@ function insToolCalc(inp){
   while(y<ty||(y===ty&&m<=tm)){
     const month=y+'-'+String(m).padStart(2,'0'), days=insToolDays(month, inp.start, inp.end), f=days/30;
     const c=insCalc(month,{labor:+inp.labor||0, health:+inp.health||0, pension:+inp.pension||0, dep:Math.min(Math.max(+inp.dep||0,0),insRate(month).health.maxDep), selfPct:Math.min(Math.max(+inp.selfPct||0,0),6)});
-    const lab={ee:Math.round(c.lab.ee*f), er:Math.round(c.lab.er*f)}, pen={ee:Math.round(c.pen.ee*f), er:Math.round(c.pen.er*f)};
+    const lab=insLab(month, +inp.labor||0, days), pen={ee:Math.round(c.pen.ee*f), er:Math.round(c.pen.er*f)};
     const hel=days===0||inp.hmode==='none'?{ee:0,er:0}:inp.hmode==='prorate'?{ee:Math.round(c.hel.ee*f), er:Math.round(c.hel.er*f)}:{ee:c.hel.ee, er:c.hel.er};
     rows.push({month, days, lab, hel, pen, ee:lab.ee+hel.ee+pen.ee, er:lab.er+hel.er+pen.er});
     m++; if(m>12){ m=1; y++; }
