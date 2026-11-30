@@ -2142,7 +2142,7 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
   const openM = async page => { await page.goto(M); await expect(page.locator('#punchBtn')).toBeVisible(); };
   const tab = (page, t) => page.click(`[data-tab="${t}"]`);
 
-  test('four tabs, demo notice, and no real location or camera is requested', async ({ page }) => {
+  test('five tabs, demo notice, and no real location or camera is requested', async ({ page }) => {
     const asked = [];
     await page.addInitScript(() => {
       window.__perm = [];
@@ -2150,7 +2150,9 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
       if (navigator.mediaDevices) { const m = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = (...a) => { window.__perm.push('cam'); return m.apply(navigator.mediaDevices, a); }; }
     });
     await openM(page);
-    await expect(page.locator('#tabs button')).toHaveText([/打卡/, /工時/, /請假/, /月曆/]);
+    await expect(page.locator('#tabs button')).toHaveText([/打卡/, /工時/, /請假/, /月曆/, /申請單/]);
+    for (const b of await page.locator('#tabs button').all()) { const bb = await b.boundingBox(); expect(bb.height).toBeGreaterThanOrEqual(44); expect(bb.width).toBeGreaterThanOrEqual(44); }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.locator('.demo')).toContainText('虛構');
     await expect(page.locator('#loc')).toContainText('位置只給後台看');          // 員工手機介面不顯示位置（10/20）
     await expect(page.locator('#view')).not.toContainText(/📍|\d+\.\d+\.\d+\.\d+/);
@@ -2206,9 +2208,73 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await page.click('#lvForm .btn');
     await expect(page.locator('.toast')).toContainText('請假已送出');
     await expect(page.locator('#view')).toContainText('回診');
-    await expect(page.locator('.stat', { hasText: '特休' }).locator('.v')).toHaveText('32');   // 待簽核的 8 小時先保留
+    await expect(page.locator('.stat', { hasText: '特休' }).locator('.v')).toHaveText('4天');   // 40 小時 − 待簽核 8 小時 = 32 小時，用天＋小時顯示
     await page.click('[data-withdraw]');
     await expect(page.locator('.chip', { hasText: '已撤回' })).toHaveCount(1);
+  });
+
+  test('leave: days+hours display, live preview, and guards (weekend, too many hours, same-day overlap)', async ({ page }) => {
+    await openM(page);
+    await tab(page, 'leave');
+    await expect(page.locator('#annualLeft')).toHaveText('5天');                       // 40 小時
+    await page.fill('#lvH', '10'); await expect(page.locator('#lvCalc')).toContainText('1天2小時');
+    await page.fill('#lvH', '4'); await expect(page.locator('#lvCalc')).toContainText('4小時');
+    await page.fill('#lvWhy', '測試');
+    await page.fill('#lvFrom', '2026-10-24'); await page.fill('#lvTo', '2026-10-25'); await page.fill('#lvH', '8');   // 六、日
+    await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('休息日');
+    await page.fill('#lvFrom', '2026-10-20'); await page.fill('#lvTo', '2026-10-20'); await page.fill('#lvH', '9');
+    await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('上班時數');
+    await page.fill('#lvH', '6'); await page.click('#lvForm .btn');
+    await expect(page.locator('.toast')).toContainText('請假已送出');
+    await expect(page.locator('#view')).toContainText('・6小時');
+    await page.fill('#lvFrom', '2026-10-20'); await page.fill('#lvTo', '2026-10-20'); await page.fill('#lvH', '4'); await page.fill('#lvWhy', '第二張');
+    await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('已經有假單');
+    await page.fill('#lvH', '2'); await page.click('#lvForm .btn');                       // 6 + 2 = 8，剛好
+    await expect(page.locator('.toast')).toContainText('請假已送出');
+  });
+
+  test('overtime guards: future date, overlap (incl. past midnight), 46 h monthly cap', async ({ page }) => {
+    await openM(page);
+    await tab(page, 'hours');
+    await expect(page.locator('#otDate')).toHaveAttribute('max', /\d{4}-\d{2}-\d{2}/);
+    await page.fill('#otWhy', '測試');
+    await page.evaluate(() => { document.getElementById('otDate').value = '2099-01-01'; });
+    await page.click('#otForm .btn'); await expect(page.locator('#otErr')).toContainText('預先加班單');
+    await page.evaluate(d => { document.getElementById('otDate').value = d; }, await page.evaluate(() => todayStr()));
+    await page.fill('#otFrom', '22:00'); await page.fill('#otTo', '02:00'); await page.click('#otForm .btn');
+    await expect(page.locator('.toast')).toContainText('加班單已送出');
+    await page.fill('#otWhy', '重疊'); await page.fill('#otFrom', '23:00'); await page.fill('#otTo', '23:30');
+    await page.click('#otForm .btn'); await expect(page.locator('#otErr')).toContainText('時段重疊');
+    await page.fill('#otFrom', '08:00'); await page.fill('#otTo', '20:00');                 // 12 小時；本月先放 47 小時（避開今天，免得變成重疊）
+    await page.evaluate(() => { const t = todayStr(), m = t.slice(0, 7), days = ['01', '02', '03', '04', '05'].filter(d => m + '-' + d !== t).slice(0, 4), hs = [12, 12, 12, 11]; S.ot = days.map((d, i) => ({ date: m + '-' + d, from: '08:00', to: '20:00', hours: hs[i], reason: 'x', status: '待簽核' })); });
+    await page.click('#otForm .btn'); await expect(page.locator('#otErr')).toContainText('46');
+  });
+
+  test('requests tab: forms validate, path preview, list with due/overdue, withdraw and close', async ({ page }) => {
+    await openM(page);
+    await tab(page, 'biz');
+    await expect(page.locator('#view')).toContainText('日照社工');
+    await expect(page.locator('[data-biz="Q1"] .chip', { hasText: '已核准' })).toHaveCount(1);
+    await expect(page.locator('[data-biz="Q2"]')).toContainText(/逾期 \d+ 天/);          // 示範單：8 天前送出、期限 3 天
+    await page.click('#bizForm .btn'); await expect(page.locator('#bizErr')).toContainText('請填寫對象');
+    await page.fill('#bz_who', '示範對象'); await page.fill('#bz_amount', '-5');
+    await page.click('#bizForm .btn'); await expect(page.locator('#bizErr')).toContainText('金額');
+    await page.fill('#bz_amount', '12000'); await page.click('#bizForm .btn');
+    await expect(page.locator('.toast')).toContainText('報價單已送出');
+    await expect(page.locator('[data-biz="Q3"]')).toContainText('NT$ 12,000');
+    await expect(page.locator('[data-biz="Q3"]')).not.toContainText('逾期');
+    await page.click('[data-bk="trip2"]');
+    await page.fill('#bz_dest', '台北'); await page.fill('#bz_amount', '1000'); await page.fill('#bz_note', '開會');
+    await page.fill('#bz_from', '2026-10-20'); await page.fill('#bz_to', '2026-10-19');
+    await page.click('#bizForm .btn'); await expect(page.locator('#bizErr')).toContainText('返回日不能早於出發日');
+    await page.fill('#bz_to', '2026-10-20'); await page.click('#bizForm .btn');
+    await expect(page.locator('.toast')).toContainText('出差申請已送出');
+    await page.click('[data-bk="zero"]'); await page.click('#bizForm .btn'); await expect(page.locator('#bizErr')).toContainText('請填寫對象');
+    await page.click('[data-bizwd="Q3"]'); await expect(page.locator('[data-biz="Q3"] .chip', { hasText: '已抽單' })).toHaveCount(1);
+    await page.click('[data-bizclose="Q1"]'); await expect(page.locator('[data-biz="Q1"] .chip', { hasText: '已結案' })).toHaveCount(1);
+    await page.reload(); await tab(page, 'biz');
+    await expect(page.locator('[data-biz="Q4"]')).toContainText('出差申請');          // 存在手機本機
+    await expect(page.locator('[data-biz="Q1"] .chip', { hasText: '已結案' })).toHaveCount(1);
   });
 
   test('calendar: statuses have text (not colour only), tapping a day shows its record', async ({ page }) => {
