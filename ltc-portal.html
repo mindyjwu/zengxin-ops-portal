@@ -2470,7 +2470,12 @@ function insLab(month, labor, days=30){
   const part=(rate,share)=>{ const v=insTrunc4(labor*rate*share*days/30); return v>0?Math.max(1,Math.round(v)):0; };
   return {ee:part(L.ord,L.ee)+part(L.emp,L.ee), er:part(L.ord,L.er)+part(L.emp,L.er)};
 }
-function insCalc(month, {labor=0, health=0, pension=0, dep=0, selfPct=0, unitId=''}){
+/* 職災保險的投保薪資（勞保局「勞保、就保、災保保險費試算」說明第 10 點）：災保月投保薪資另有上下限——下限同最低工資（115 年 29,500）、上限 72,800；
+   勞（就）保薪資在 29,500–45,800 時，災保用同一薪資；勞保薪資在 11,100–28,590（低於最低工資的級距）時，災保自動帶 29,500。
+   勞保最高只到 45,800，所以月薪更高的人，災保薪資要另外填（occSalary）；沒填就先用勞保薪資（偏低，畫面上會註明）。 */
+const OCC_MIN = 29500, OCC_MAX = 72800;
+const insOccBase = (labor, occSalary) => labor ? Math.min(OCC_MAX, Math.max(OCC_MIN, +occSalary>0 ? +occSalary : labor)) : 0;
+function insCalc(month, {labor=0, health=0, pension=0, dep=0, selfPct=0, unitId='', occSalary=0}){
   const R=insRate(month), L=R.labor, H=R.health, P=R.pension, rate=L.ord+L.emp, hd=Math.min(Math.max(+dep||0,0),H.maxDep);
   const lab=Object.assign({amt:labor, rate}, insLab(month,labor,30));
   const e1=health?Math.round(health*H.rate*H.ee):0;
@@ -2478,7 +2483,7 @@ function insCalc(month, {labor=0, health=0, pension=0, dep=0, selfPct=0, unitId=
   const pen={amt:pension, rate:P.er, selfPct:+selfPct||0, er:pension?Math.round(pension*P.er):0, ee:pension&&selfPct?Math.round(pension*selfPct/100):0};
   const oc=((typeof state!=='undefined'&&state.insOcc)||{})[unitId]||{}, has=v=>v!=null&&v!=='';
   const set=has(oc.industry)||has(oc.commute), orate=(has(oc.industry)?+oc.industry:0)+(has(oc.commute)?+oc.commute:0);
-  const occ={rate:set?orate:null, er:set&&labor?Math.round(labor*orate):null};
+  const ob=insOccBase(labor,occSalary), occ={rate:set?orate:null, base:ob, er:set&&labor?Math.round(ob*orate):null};
   return {R, lab, hel, pen, occ, ee:lab.ee+hel.ee+pen.ee, er:lab.er+hel.er+pen.er+(occ.er||0)};
 }
 /* 證照（v2.0 規格：照服員證、護理師執照等證照編號與效期；簡報：證照、小卡效期）。示範資料 */
@@ -7648,7 +7653,7 @@ function insQuarterSheets(qm){
 /* 勞健保試算工具（需求端 11/25）：人資輸入投保級距、加退保日期，系統帶出勞保、健保、勞退的預扣金額，用在員工離職預扣等情境。
    正式扣款仍以帳單為準（會議決定：遞延一個月、依帳單扣）；這裡只是事前估算與核對。
    規則（我的設計選擇，待確認）：勞保、勞退依「投保日數 ÷ 30」計（整月＝30 天）；健保預設有投保的月份整月計，也可選按日數或不計；金額四捨五入到元。 */
-const insToolDefault = () => ({from:CUR_MONTH, to:CUR_MONTH, salary:'', labor:0, health:0, pension:0, dep:0, selfPct:0, start:'', end:'', hmode:'full'});
+const insToolDefault = () => ({from:CUR_MONTH, to:CUR_MONTH, salary:'', labor:0, health:0, pension:0, dep:0, selfPct:0, start:'', end:'', hmode:'rule'});
 const insToolIn = () => state.insTool || (state.insTool=insToolDefault());
 function insToolDays(month, start, end){
   /* 勞保局規則：不論大小月都以 30 日計。加保當月：加保日起算到月底（30、31 日加保都只算 1 日；2 月 28 日加保算 3 日）；
@@ -7674,7 +7679,8 @@ function insToolCalc(inp){
     const month=y+'-'+String(m).padStart(2,'0'), days=insToolDays(month, inp.start, inp.end), f=days/30;
     const c=insCalc(month,{labor:+inp.labor||0, health:+inp.health||0, pension:+inp.pension||0, dep:Math.min(Math.max(+inp.dep||0,0),insRate(month).health.maxDep), selfPct:Math.min(Math.max(+inp.selfPct||0,0),6)});
     const lab=insLab(month, +inp.labor||0, days), pen={ee:Math.round(c.pen.ee*f), er:Math.round(c.pen.er*f)};
-    const hel=days===0||inp.hmode==='none'?{ee:0,er:0}:inp.hmode==='prorate'?{ee:Math.round(c.hel.ee*f), er:Math.round(c.hel.er*f)}:{ee:c.hel.ee, er:c.hel.er};
+    const lastD=String(new Date(y,m,0).getDate()).padStart(2,'0'), midLeave=!!(inp.end&&inp.end.slice(0,7)===month&&inp.end.slice(8,10)<lastD);   // 退保日不是當月最後一天
+    const hel=days===0||inp.hmode==='none'||(inp.hmode==='rule'&&midLeave)?{ee:0,er:0}:inp.hmode==='prorate'?{ee:Math.round(c.hel.ee*f), er:Math.round(c.hel.er*f)}:{ee:c.hel.ee, er:c.hel.er};
     rows.push({month, days, lab, hel, pen, ee:lab.ee+hel.ee+pen.ee, er:lab.er+hel.er+pen.er});
     m++; if(m>12){ m=1; y++; }
   }
@@ -7700,8 +7706,9 @@ function insToolCard(){
     <div class="row">
       ${lbl('健保眷屬口數（0–'+maxDep+'）','Health dependants (0–'+maxDep+')',`<input type="number" min="0" max="${maxDep}" step="1" data-instool="dep" value="${I.dep}">`)}
       ${lbl('勞退自提 %（0–6）','Voluntary pension % (0–6)',`<input type="number" min="0" max="6" step="1" data-instool="selfPct" value="${I.selfPct}">`)}
-      ${lbl('健保的計法','Health insurance method',`<select data-instool="hmode"><option value="full" ${I.hmode==='full'?'selected':''}>${esc(both('有投保的月份整月計（預設）','Whole month if insured (default)'))}</option><option value="prorate" ${I.hmode==='prorate'?'selected':''}>${esc(both('按投保日數比例','By insured days'))}</option><option value="none" ${I.hmode==='none'?'selected':''}>${esc(both('不計','Not charged'))}</option></select>`)}
+      ${lbl('健保的計法','Health insurance method',`<select data-instool="hmode"><option value="rule" ${I.hmode==='rule'?'selected':''}>${esc(both('依健保署規定（預設）','NHI rule (default)'))}</option><option value="full" ${I.hmode==='full'?'selected':''}>${esc(both('有投保的月份整月計','Whole month if insured'))}</option><option value="prorate" ${I.hmode==='prorate'?'selected':''}>${esc(both('按投保日數比例','By insured days'))}</option><option value="none" ${I.hmode==='none'?'selected':''}>${esc(both('不計','Not charged'))}</option></select>`)}
     </div>
+    <div class="muted" style="font-size:12px;line-height:1.7">${esc(both('「依健保署規定」：加保當月收整月（不按日數）；退保當月免繳；但月底最後一天退保，生效日算次月 1 日，仍收整月。同月加保又退保的算法、投保單位註明未領全月薪資、依法必須退保（死亡等）這兩種例外，還沒有做，請向健保署確認。','NHI rule: whole month in the month of enrolment (no day proration); nothing in the month of withdrawal, except withdrawal on the last day of the month (effective the next day) which still pays the whole month. Same-month enrol-and-withdraw and the two exceptions (unpaid partial month, compulsory withdrawal) are not handled yet; please confirm with the NHI.'))}</div>
     ${r.errs.length?`<div class="note warn" role="alert"><ul style="margin:0 0 0 18px">${r.errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>`:`
     <div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('月份','Month')}</th><th>${bi('投保日數','Days')}</th><th>${bi('勞保 個人','Labor (you)')}</th><th>${bi('勞保 雇主','Labor (employer)')}</th><th>${bi('健保 個人','Health (you)')}</th><th>${bi('健保 雇主','Health (employer)')}</th><th>${bi('勞退 自提','Pension (voluntary)')}</th><th>${bi('勞退 雇主','Pension (employer)')}</th><th>${bi('個人負擔合計（預扣）','Your total (pre-withhold)')}</th><th>${bi('雇主負擔合計','Employer total')}</th></tr></thead><tbody>
       ${r.rows.map(x=>`<tr><td class="mono">${x.month}</td><td class="num">${x.days}</td><td class="num">${money(x.lab.ee)}</td><td class="num">${money(x.lab.er)}</td><td class="num">${money(x.hel.ee)}</td><td class="num">${money(x.hel.er)}</td><td class="num">${money(x.pen.ee)}</td><td class="num">${money(x.pen.er)}</td><td class="num"><b>${money(x.ee)}</b></td><td class="num">${money(x.er)}</td></tr>`).join('')}
@@ -7796,7 +7803,7 @@ function openInsAudit(id, month){
           row('費率','Rate',mono(pct(L.ord)+' + '+pct(L.emp)+' = '+pct(L.ord+L.emp)))+
           row('個人負擔','Employee',mono(money(c.lab.amt)+' × '+pct(c.lab.rate)+' × '+pct(L.ee)+' = '+money(c.lab.ee)))+
           row('雇主負擔','Employer',mono(money(c.lab.amt)+' × '+pct(c.lab.rate)+' × '+pct(L.er)+' = '+money(c.lab.er)))+
-          row('職災（雇主）','Occupational (er.)',c.occ.er==null?`<span class="chip warn">${esc(both('待設定：請人資填入這個單位的職災費率','Not set: HR must enter this unit’s rate'))}</span>`:mono(money(c.lab.amt)+' × '+pct(c.occ.rate)+' = '+money(c.occ.er))))}
+          row('職災（雇主）','Occupational (er.)',c.occ.er==null?`<span class="chip warn">${esc(both('待設定：請人資填入這個單位的職災費率','Not set: HR must enter this unit’s rate'))}</span>`:mono(money(c.occ.base)+' × '+pct(c.occ.rate)+' = '+money(c.occ.er))+(c.occ.base!==c.lab.amt?` <span class="muted" style="font-size:11px">${esc(both('災保薪資與勞保不同（災保下限 29,500）','Occupational salary differs from labor (floor 29,500)'))}</span>`:'')+(c.lab.amt>=45800?` <span class="muted" style="font-size:11px">${esc(both('勞保最高 45,800；月薪更高者災保薪資（最高 72,800）要另外填，這裡先用勞保薪資','Labor tops out at 45,800; for higher pay the occupational salary (max 72,800) must be entered separately'))}</span>`:'')))}
         ${sec(both('健保','Health insurance'),
           row('適用分級表','Table in force',ver(r.vH))+row('薪資落在','Pay falls in',gradeTxt(r.sugH,r.vH))+row('建議投保金額','Suggested grade',`<b>${money(r.sugH.amt)}</b>`)+
           row('目前投保金額','Current grade',r.enrolled?`<b>${money(r.ev.health)}</b>`:esc(both('未加保','Not enrolled')))+
