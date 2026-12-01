@@ -5599,6 +5599,37 @@ test.describe('Insurance estimate tool for leavers (25 Nov meeting)', () => {
     expect(r.y116.ee).toBe(57);
   });
 
+  test('health insurance follows the NHI rule by default: whole month when enrolled, nothing in the month of withdrawal (unless withdrawn on the last day)', async ({ page }) => {
+    await openPortal(page);
+    const h = async over => { const r = (await calc(page, { hmode: 'rule', ...over })).rows[0]; return [r.hel.ee, r.hel.er]; };
+    const whole = [940, 1466];
+    expect(await h({})).toEqual(whole);                                                   // 整月在保
+    expect(await h({ start: '2026-10-10' })).toEqual(whole);                              // 加保當月：整月，不按日數
+    expect(await h({ end: '2026-10-18' })).toEqual([0, 0]);                               // 退保當月免繳
+    expect(await h({ end: '2026-10-31' })).toEqual(whole);                                // 月底最後一天退保：生效日算次月 1 日，仍收整月
+    expect(await h({ end: '2026-10-30' })).toEqual([0, 0]);                               // 30 日不是 10 月最後一天
+    expect(await h({ from: '2026-02', to: '2026-02', end: '2026-02-28' })).toEqual(whole);   // 2 月的最後一天是 28 日
+    expect(await h({ start: '2026-10-05', end: '2026-10-18' })).toEqual([0, 0]);         // 同月加退保（待向健保署確認）
+    expect(await h({ start: '2026-11-05' })).toEqual([0, 0]);                             // 還沒加保
+    const old = (await calc(page, { hmode: 'full', end: '2026-10-18' })).rows[0]; expect([old.hel.ee, old.hel.er]).toEqual(whole);   // 舊算法還在選單裡
+    const multi = await calc(page, { from: '2026-09', to: '2026-11', start: '2026-01-01', end: '2026-10-18', hmode: 'rule' });
+    expect(multi.rows.map(x => x.hel.ee)).toEqual([940, 0, 0]);
+    const ui = await page.evaluate(() => insToolDefault().hmode); expect(ui).toBe('rule');
+  });
+
+  test('occupational-injury salary follows the BLI rule: floor 29,500, cap 72,800, same as labor in between, higher pay entered separately', async ({ page }) => {
+    await openPortal(page);
+    const r = await page.evaluate(() => { state.insOcc = { O1: { industry: 0.002 } }; const f = (labor, occSalary) => insCalc('2026-06', { labor, unitId: 'O1', occSalary }).occ;
+      return { low: f(11100), edge: f(28590), min: f(29500), mid: f(30300), top: f(45800), hi: f(45800, 60000), cap: f(45800, 90000), floor: f(45800, 20000), none: f(0), base: [insOccBase(11100), insOccBase(30300), insOccBase(45800, 72800)] }; });
+    expect(r.low).toMatchObject({ base: 29500, er: 59 });          // 勞保 11,100–28,590 → 災保自動帶 29,500（× 0.2% ＝ 59）
+    expect(r.edge).toMatchObject({ base: 29500, er: 59 });
+    expect(r.min).toMatchObject({ base: 29500, er: 59 }); expect(r.mid).toMatchObject({ base: 30300, er: 61 });   // 29,500–45,800 同一薪資
+    expect(r.top).toMatchObject({ base: 45800, er: 92 });          // 45,800 × 0.2% ＝ 91.6
+    expect(r.hi).toMatchObject({ base: 60000, er: 120 }); expect(r.cap).toMatchObject({ base: 72800, er: 146 }); expect(r.floor.base).toBe(29500);   // 另外填的災保薪資：上限 72,800、下限 29,500
+    expect(r.none).toMatchObject({ base: 0 }); expect(r.base).toEqual([29500, 30300, 72800]);
+    const e = await page.evaluate(() => { state.insOcc = {}; return insCalc('2026-06', { labor: 11100, unitId: 'O1' }).occ; }); expect(e).toMatchObject({ rate: null, er: null });   // 沒填費率仍是「待設定」
+  });
+
   test('problems are explained instead of giving a wrong number', async ({ page }) => {
     await openPortal(page);
     expect((await calc(page, { labor: 0, health: 0, pension: 0 })).errs.join()).toContain('至少要選一種投保級距');
@@ -5617,10 +5648,10 @@ test.describe('Insurance estimate tool for leavers (25 Nov meeting)', () => {
     await page.fill('[data-instool="dep"]', '1'); await page.locator('[data-instool="dep"]').blur(); await page.fill('[data-instool="selfPct"]', '3'); await page.locator('[data-instool="selfPct"]').blur();
     await page.fill('[data-instool="from"]', '2026-10'); await page.locator('[data-instool="from"]').blur(); await page.fill('[data-instool="to"]', '2026-10'); await page.locator('[data-instool="to"]').blur();
     await page.fill('[data-instool="end"]', '2026-10-18'); await page.locator('[data-instool="end"]').blur();
-    await expect(page.locator('#insTool')).toContainText('個人負擔合計（預扣）：NT$1,939'); await expect(page.locator('#insTool')).toContainText('雇主負擔合計：NT$4,147');
+    await expect(page.locator('#insTool')).toContainText('個人負擔合計（預扣）：NT$999'); await expect(page.locator('#insTool')).toContainText('雇主負擔合計：NT$2,681');
     await page.evaluate(() => { window.__t = null; saveBlob = (b) => { window.__t = b.arrayBuffer().then(a => new TextDecoder().decode(new Uint8Array(a))); }; });
     await page.click('#insToolXlsx'); const x = await page.evaluate(() => window.__t);
-    for (const w of ['勞健保試算', '估算，不是扣款', '投保日數', '1939']) expect(x).toContain(w);
+    for (const w of ['勞健保試算', '估算，不是扣款', '投保日數', '999']) expect(x).toContain(w);
   });
 
   test('the form shows a problem instead of a table, and the tool is available only where the payroll pages are', async ({ page }) => {
