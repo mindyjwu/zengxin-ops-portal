@@ -668,6 +668,37 @@ test.describe('My Hours', () => {
 });
 
 /* ================================================================ */
+test.describe('Payslip PDF draft (print / save as PDF)', () => {
+  const hook = page => page.evaluate(() => { window.__prints = []; window.print = () => { const a = document.getElementById('printArea'), vis = e => e && getComputedStyle(e).display !== 'none';
+    window.__prints.push({ html: a ? a.innerHTML : '', text: a ? a.innerText : '', cls: document.body.className, title: document.title, areaShown: vis(a), appShown: vis(document.getElementById('app')) }); }; });
+
+  test('HR: the drawer prints one employee-facing A4 payslip; only the slip is shown in print media; the page is restored afterwards', async ({ page }) => {
+    await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run'); await page.selectOption('#payMonth', '2026-08');
+    await hook(page); await page.emulateMedia({ media: 'print' });
+    await page.click('[data-payemp="B003"]'); await page.click('[data-slippdf="B003:2026-08"]');
+    const r = await page.evaluate(() => window.__prints);
+    expect(r).toHaveLength(1); const x = r[0];
+    expect(x.cls).toContain('printing-slip'); expect(x.title).toBe('薪資單_B003_2026-08'); expect(x.areaShown).toBe(true); expect(x.appShown).toBe(false);   // 列印時只看到薪資單
+    for (const w of ['薪資單 2026-08', '草稿', '員工編號', 'B003', '小夜班津貼', '應發金額', '實發金額', '發薪日']) expect(x.text).toContain(w);
+    for (const w of ['公司人事成本', '雇主負擔']) expect(x.text).not.toContain(w);                                  // 員工版不列雇主成本
+    const net = await page.evaluate(() => calcPay('B003', '2026-08').net); expect(x.text).toContain('NT$' + net.toLocaleString('en-US'));
+    expect(await page.evaluate(() => document.body.className.includes('printing-slip'))).toBe(true);   // 列印對話框還沒關：還在列印狀態
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    expect(await page.evaluate(() => [document.body.className.includes('printing-slip'), document.getElementById('printArea').innerHTML, document.title.startsWith('薪資單_')])).toEqual([false, '', false]);   // 列印完還原
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('printArea')).display)).toBe('none');
+  });
+
+  test('an employee prints their own payslip, with the account number masked and cash staff marked', async ({ page }) => {
+    await openPortal(page); await go(page, 'desk', 'query'); await page.evaluate(() => { state.deskQ = 'slip'; render(); }); await hook(page);
+    const btn = page.locator('[data-slippdf]').first(); await expect(btn).toBeVisible(); await btn.click();
+    const x = (await page.evaluate(() => window.__prints))[0];
+    expect(x.text).toContain('薪資單'); expect(x.text).not.toMatch(/\d{8,}/);                                      // 沒有完整帳號或長串數字
+    const cash = await page.evaluate(() => { const id = CASH_PAY[0]; return payslipDocHTML(id, paidMonths()[0]); }); expect(cash).toContain('現金發放');
+    const bank = await page.evaluate(() => payslipDocHTML('B003', '2026-08')); expect(bank).toMatch(/銀行轉帳 [•*]+\d{4}/);
+  });
+});
+
+/* ================================================================ */
 test.describe('Payroll night-shift allowance', () => {
   test.beforeEach(async ({ page }) => { await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run'); });
 
