@@ -112,6 +112,9 @@ nav.tabs button[aria-current="true"]{color:var(--accent);font-weight:700}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:var(--ink);color:var(--ground);padding:10px 16px;border-radius:99px;font-size:14px;z-index:9;max-width:90%;text-align:center}
 @media (prefers-reduced-motion: no-preference){ .punch{transition:transform .08s} }
 /* 申請單：簽核進度與逾期 */
+.pick{display:flex;align-items:center;gap:10px;min-height:48px;margin:6px 0 0;font-size:15px;cursor:pointer}
+input[type=checkbox]{width:28px;min-height:28px;height:28px;flex:none;accent-color:var(--brand,#1F6F5C)}
+.batch{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;margin:0 0 10px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface)}
 .steps{font-size:13px;line-height:1.8;margin-top:4px;color:var(--ink-2,inherit)}
 .steps b{font-weight:600}
 </style>
@@ -201,7 +204,7 @@ function teamSeeds(){
 const teamCur = r => r.kind==='biz' ? (r.steps.find(x=>x.st==='wait')||{}).role : null;
 const teamOpen = r => r.kind==='biz' ? (r.status==='pending'&&teamCur(r)===MGR_ROLE) : r.status==='待簽核';
 const teamLate = r => r.kind==='biz' && r.status==='pending' && ymd(now())>bizDue(r) ? Math.round((new Date(ymd(now())+'T00:00:00')-new Date(bizDue(r)+'T00:00:00'))/86400000) : 0;
-let S = {tab:'punch', role:'staff', team:null, punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
+let S = {tab:'punch', role:'staff', team:null, mgrFilter:'all', pick:[], punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
 function load(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j&&typeof j==='object') S={...S,...j,tab:(j.role==='mgr'?'appr':'punch'),err:'',sel:null}; }catch(e){} }
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,team:S.team,role:S.role,shift:S.shift})); }catch(e){} }
 function toast(m){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
@@ -315,9 +318,24 @@ function formOT(){ return `<h2>加班單</h2><form id="otForm" novalidate>
   <div class="grid2"><div><label for="otFrom">開始</label><input type="time" id="otFrom" value="17:00"></div><div><label for="otTo">結束</label><input type="time" id="otTo" value="19:00"></div></div>
   <label for="otWhy">事由</label><textarea id="otWhy" lang="zh-Hant" placeholder="例如：個案家屬臨時需要協助"></textarea>
   <div class="err" id="otErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出加班單</button></form>`; }
-function formFix(){ return `<h2>補刷卡申請</h2><form id="fixForm" novalidate>
-  <label for="fxDate">日期</label><input type="date" id="fxDate" value="${todayStr()}" max="${todayStr()}">
-  <div class="grid2"><div><label for="fxKind">類型</label><select id="fxKind"><option>上班</option><option>下班</option></select></div><div><label for="fxTime">時間</label><input type="time" id="fxTime" value="08:00"></div></div>
+/* 本月有漏打卡的日子（已過去的上班日；已送出且沒被撤回或駁回的申請不再列出）：補刷卡直接從下拉選單挑，和營運入口一致。
+   沒有任何紀錄的日子，上班與下班都列；只有上班卡的日子只列下班。 */
+const fixLive = f => f.status!=='已撤回' && f.status!=='已駁回';
+function missedPunchOptions(){
+  const t=ymd(now()), out=[];
+  monthDays().filter(d=>d<t&&new Date(d+'T00:00:00').getDay()%6!==0).reverse().forEach(d=>{
+    const r=dayRec(d); if(r&&r.leave) return;
+    const kinds=!r?['上班','下班']:(r.in&&!r.out?['下班']:(!r.in&&r.out?['上班']:[]));
+    kinds.forEach(k=>{ if(!S.fix.some(f=>fixLive(f)&&f.date===d&&f.kind===k)) out.push({date:d,kind:k,time:k==='上班'?DEMO.shiftStart:DEMO.shiftEnd}); });
+  });
+  return out;
+}
+function formFix(){ const opts=missedPunchOptions(); return `<h2>補刷卡申請</h2><form id="fixForm" novalidate>
+  <label for="fxPick">忘刷的日期（系統已列出漏打卡的日子）</label><select id="fxPick">${opts.map(o=>`<option value="${o.date}|${o.kind}" data-t="${o.time}">${o.date.slice(5).replace('-','/')}（${WD[new Date(o.date+'T00:00:00').getDay()]}）${o.kind}卡</option>`).join('')}<option value="other"${opts.length?'':' selected'}>其他日期（自己輸入）</option></select>
+  ${opts.length?'':'<div class="muted" id="fxNone">目前沒有偵測到漏打卡的日子；若是手機故障等情況，請自己輸入日期。</div>'}
+  <div id="fxOther"${opts.length?' hidden':''}><label for="fxDate">日期</label><input type="date" id="fxDate" value="${todayStr()}" max="${todayStr()}">
+  <label for="fxKind">類型</label><select id="fxKind"><option>上班</option><option>下班</option></select></div>
+  <label for="fxTime">時間</label><input type="time" id="fxTime" value="${opts.length?opts[0].time:DEMO.shiftStart}">
   <label for="fxWhy">事由</label><textarea id="fxWhy" lang="zh-Hant" placeholder="例如：手機沒電，忘記打卡"></textarea>
   <div class="err" id="fxErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出補刷卡</button></form>`; }
 function vLeave(){
@@ -353,6 +371,8 @@ function vBiz(){
   <section class="card"><h2>我的申請單</h2>${mine.length?mine.map(card).join(''):'<div class="muted">還沒有申請單</div>'}
     <div class="muted" style="margin-top:8px">手機版先讓你送單、看進度與逾期、抽單與結案；主管在營運入口簽核（這個示範版沒有主管端）。</div></section>`;
 }
+const MF = [['all','全部'],['leave','請假'],['ot','加班'],['fix','補刷卡'],['biz','申請單']];
+const teamApprove = r => { if(r.kind==='biz'){ r.steps.find(x=>x.st==='wait').st='ok'; if(!r.steps.some(x=>x.st==='wait')) r.status='approved'; } else r.status='已核准'; r.note=''; };
 function teamCard(r,open){
   const late=teamLate(r), st=r.kind==='biz'?BIZ_STATUS[r.status]:{zh:r.status,cls:r.status==='已核准'?'ok':r.status==='已駁回'?'crit':'warn'};
   const steps=r.kind==='biz'?`<div class="steps" aria-label="簽核進度">${r.steps.map(x=>`<span>${x.st==='ok'?'✓':x.st==='no'?'✗':'○'} ${esc(x.role)}</span>`).join(' → ')}</div>`:'';
@@ -360,13 +380,18 @@ function teamCard(r,open){
   return `<div class="card" data-team="${esc(r.id)}" style="margin:0 0 10px"><div class="row"><div class="l"><b>${esc(r.who)}</b>・${esc(r.title)}${r.kind==='biz'?` <span class="chip">申請單</span>`:''}
       ${r.lines.map(x=>`<div class="muted">${esc(x)}</div>`).join('')}${steps}${sub}${r.note?`<div class="muted">${esc(r.note)}</div>`:''}</div>
       <div style="text-align:right"><span class="chip ${st.cls}">${esc(st.zh)}</span>${late?`<div><span class="chip crit">逾期 ${late} 天</span></div>`:''}</div></div>
-    ${open?`<label for="rj_${esc(r.id)}">駁回理由（駁回時必填）</label><input id="rj_${esc(r.id)}" lang="zh-Hant" autocomplete="off">
+    ${open?`<label class="pick"><input type="checkbox" data-pick="${esc(r.id)}"${S.pick.includes(r.id)?' checked':''} aria-label="選取 ${esc(r.who)} 的${esc(r.title)}"> 選取（批次核准）</label>
+      <label for="rj_${esc(r.id)}">駁回理由（駁回時必填）</label><input id="rj_${esc(r.id)}" lang="zh-Hant" autocomplete="off">
       <div class="err" id="re_${esc(r.id)}" role="alert"></div>
       <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" data-ok="${esc(r.id)}">核准</button><button class="btn ghost" style="flex:1" data-no="${esc(r.id)}">駁回</button></div>`:''}</div>`;
 }
 function vAppr(){
-  const open=S.team.filter(teamOpen);
-  return `<section class="card"><h2>待我簽核（${open.length}）</h2>${open.length?'':'<div class="muted">目前沒有要簽的單</div>'}</section>`+open.map(r=>teamCard(r,true)).join('')+
+  const all=S.team.filter(teamOpen), f=S.mgrFilter||'all', open=all.filter(r=>f==='all'||r.kind===f);
+  S.pick=S.pick.filter(id=>open.some(r=>r.id===id));
+  return `<section class="card"><h2>待我簽核（${all.length}）</h2><div class="seg" role="group" aria-label="篩選">${MF.map(([k,z])=>`<button data-mf="${k}" aria-pressed="${f===k}">${z}</button>`).join('')}</div>
+      ${open.length?'':`<div class="muted">${all.length?'這個類別目前沒有要簽的單':'目前沒有要簽的單'}</div>`}</section>`+
+    (open.length?`<div class="batch" role="group" aria-label="批次核准"><button class="btn ghost" id="pickAll" style="flex:1">全選／取消</button><span id="batchN" aria-live="polite">已選 ${S.pick.length} 張</span><button class="btn" id="batchOk" style="flex:1"${S.pick.length?'':' disabled'}>核准所選</button></div>`:'')+
+    open.map(r=>teamCard(r,true)).join('')+
     `<div class="muted" style="margin:6px 0 12px">示範：同事與單據是虛構的。你自己送出的單不會出現在這裡（不能簽自己的單）；駁回一定要寫理由。真正的簽核在營運入口。</div>`;
 }
 function vDone(){
@@ -412,8 +437,12 @@ function bind(){
   document.getElementById('themeBtn').onclick=cycleTheme;
   document.getElementById('roleBtn').onclick=()=>{ S.role=S.role==='mgr'?'staff':'mgr'; S.tab=S.role==='mgr'?'appr':'punch'; S.err=''; S.sel=null; save(); render(); scrollTo(0,0); toast(S.role==='mgr'?'已切換成主管（示範）':'已切換成員工（示範）'); };
   document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{ const r=S.team.find(x=>x.id===b.dataset.ok); if(!r||!teamOpen(r)) return;
-    if(r.kind==='biz'){ const st=r.steps.find(x=>x.st==='wait'); st.st='ok'; if(!r.steps.some(x=>x.st==='wait')) r.status='approved'; } else r.status='已核准';
-    r.note=''; save(); render(); toast(`已核准 ${r.who} 的${r.title}`); });
+    teamApprove(r); save(); render(); toast(`已核准 ${r.who} 的${r.title}`); });
+  document.querySelectorAll('[data-mf]').forEach(b=>b.onclick=()=>{ S.mgrFilter=b.dataset.mf; S.pick=[]; render(); });
+  const batchUpd=()=>{ const n=S.pick.length, bt=document.getElementById('batchOk'), c=document.getElementById('batchN'); if(c) c.textContent=`已選 ${n} 張`; if(bt) bt.disabled=!n; };
+  document.querySelectorAll('[data-pick]').forEach(c=>c.onchange=()=>{ S.pick=S.pick.filter(x=>x!==c.dataset.pick); if(c.checked) S.pick.push(c.dataset.pick); batchUpd(); });
+  const pa=document.getElementById('pickAll'); if(pa) pa.onclick=()=>{ const boxes=[...document.querySelectorAll('[data-pick]')], all=boxes.length&&boxes.every(c=>c.checked); boxes.forEach(c=>{ c.checked=!all; }); S.pick=all?[]:boxes.map(c=>c.dataset.pick); batchUpd(); };   // 只改勾選，不重畫，避免洗掉別張單已打的駁回理由
+  const bo=document.getElementById('batchOk'); if(bo) bo.onclick=()=>{ const rs=S.pick.map(id=>S.team.find(x=>x.id===id)).filter(r=>r&&teamOpen(r)); if(!rs.length) return; rs.forEach(teamApprove); S.pick=[]; save(); render(); toast(`已核准 ${rs.length} 張`); };
   document.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{ const r=S.team.find(x=>x.id===b.dataset.no); if(!r||!teamOpen(r)) return;
     const why=(document.getElementById('rj_'+r.id).value||'').trim();
     if(!why){ document.getElementById('re_'+r.id).textContent='駁回一定要寫理由'; return; }
@@ -430,9 +459,13 @@ function bind(){
     if(err||mins<=0){ S.err=err||'時間不正確'; document.getElementById('otErr').textContent=S.err; return; }
     S.ot.push({date:val('otDate'),from:val('otFrom'),to:val('otTo'),hours:Math.round(mins/6)/10,reason:val('otWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('加班單已送出，等主管簽核'); };
   const fxf=document.getElementById('fixForm'); if(fxf) fxf.onsubmit=e=>{ e.preventDefault();
-    const err=need(val('fxWhy'),'請填寫事由')||need(val('fxDate'),'請選日期')||need(val('fxTime'),'請選時間');
+    const oth=val('fxPick')==='other', [pd,pk]=oth?[val('fxDate'),val('fxKind')]:val('fxPick').split('|');
+    let err=need(val('fxWhy'),'請填寫事由')||need(pd,'請選日期')||need(val('fxTime'),'請選時間');
+    if(!err&&pd>todayStr()) err='補刷卡是事後補登，不能選還沒到的日期';
+    if(!err&&S.fix.some(f=>fixLive(f)&&f.date===pd&&f.kind===pk)) err=`${pd.slice(5).replace('-','/')} 的${pk}卡已經有補刷卡申請；要改請先等主管處理`;
     if(err){ S.err=err; document.getElementById('fxErr').textContent=err; return; }
-    S.fix.push({date:val('fxDate'),kind:val('fxKind'),time:val('fxTime'),reason:val('fxWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('補刷卡已送出，等主管簽核'); };
+    S.fix.push({date:pd,kind:pk,time:val('fxTime'),reason:val('fxWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('補刷卡已送出，等主管簽核'); };
+  const fxp=document.getElementById('fxPick'); if(fxp) fxp.onchange=()=>{ const o=fxp.value==='other'; document.getElementById('fxOther').hidden=!o; if(!o){ const t=fxp.selectedOptions[0].dataset.t; if(t) document.getElementById('fxTime').value=t; } };
   const lvh=document.getElementById('lvH'); if(lvh) lvh.oninput=()=>{ const c=document.getElementById('lvCalc'); if(c) c.textContent='＝ '+fmtDH(parseFloat(lvh.value)||0); };   // 只改文字，不重畫，避免打斷輸入
   document.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{ S.bizKind=b.dataset.bk; S.err=''; render(); });
   document.querySelectorAll('[data-bizwd]').forEach(b=>b.onclick=()=>{ const r=S.biz.find(x=>x.id===b.dataset.bizwd); if(r&&r.status==='pending'){ r.status='withdrawn'; save(); render(); toast(r.id+' 已抽單'); } });

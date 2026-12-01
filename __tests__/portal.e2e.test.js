@@ -2341,6 +2341,47 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await expect(page.locator('[data-team="T4"] .chip', { hasText: '逾期' })).toHaveCount(0);   // 駁回後不再算逾期
   });
 
+  test('missed punch: days with a missing punch are listed, picked from a dropdown, and refused when future or already filed', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-17T10:00:00') });
+    await page.goto(M); await expect(page.locator('#punchBtn')).toBeVisible();
+    await page.evaluate(() => { S.punches['2026-12-15'] = { segs: [{ in: '08:00' }], shift: 'normal' }; S.punches['2026-12-14'] = { segs: [{ in: '08:00', out: '17:00' }], shift: 'normal' }; S.leave.push({ type: '事假', from: '2026-12-16', to: '2026-12-16', hours: 8, reason: 'x', status: '待簽核' }); save(); });
+    await tab(page, 'hours'); await page.click('[data-hv="fix"]');
+    const opts = await page.locator('#fxPick option').allTextContents();
+    expect(opts).toContain('12/15（二）下班卡'); expect(opts.join()).not.toContain('12/14（一）'); expect(opts.join()).not.toContain('12/16（三）');   // 打滿卡的日子與請假日不列
+    expect(opts.join()).not.toContain('12/12'); expect(opts.join()).not.toContain('12/17');                                                         // 週末與今天不列
+    await expect(page.locator('#fxOther')).toBeHidden();
+    await page.selectOption('#fxPick', '2026-12-15|下班'); await expect(page.locator('#fxTime')).toHaveValue('17:00');
+    await page.click('#fixForm .btn'); await expect(page.locator('#fxErr')).toContainText('請填寫事由');
+    await page.fill('#fxWhy', '忘記打卡'); await page.click('#fixForm .btn');
+    await expect(page.locator('.toast')).toContainText('補刷卡已送出');
+    expect(await page.locator('#fxPick option').allTextContents()).not.toContain('12/15（二）下班卡');   // 已送出的不再列
+    await page.selectOption('#fxPick', 'other'); await expect(page.locator('#fxOther')).toBeVisible();
+    await page.fill('#fxWhy', '重複'); await page.fill('#fxDate', '2026-12-15'); await page.selectOption('#fxKind', '下班'); await page.fill('#fxTime', '17:00');
+    await page.click('#fixForm .btn'); await expect(page.locator('#fxErr')).toContainText('已經有補刷卡申請');          // 同一天同類別不能重複
+    await page.evaluate(() => { document.getElementById('fxDate').value = '2027-01-05'; });
+    await page.click('#fixForm .btn'); await expect(page.locator('#fxErr')).toContainText('不能選還沒到的日期');
+    await page.fill('#fxDate', '2026-12-15'); await page.selectOption('#fxKind', '上班');                                   // 同一天、另一類別：可以
+    await page.click('#fixForm .btn'); await expect(page.locator('.toast')).toContainText('補刷卡已送出');
+  });
+
+  test('manager mode: filter by type, tick several and approve them at once without wiping typed reasons', async ({ page }) => {
+    await openM(page); await page.click('#roleBtn');
+    await expect(page.locator('#batchOk')).toBeDisabled(); await expect(page.locator('#batchN')).toHaveText('已選 0 張');
+    await page.click('[data-mf="leave"]'); await expect(page.locator('[data-team]')).toHaveCount(1); await expect(page.locator('[data-team="T1"]')).toBeVisible();
+    await page.click('[data-mf="all"]'); await expect(page.locator('[data-team]')).toHaveCount(4);
+    await page.fill('#rj_T2', '先寫好的理由'); await page.locator('[data-pick="T1"]').check();
+    await expect(page.locator('#batchN')).toHaveText('已選 1 張'); await expect(page.locator('#rj_T2')).toHaveValue('先寫好的理由');   // 勾選不重畫，不會洗掉別張單打的字
+    await page.click('[data-mf="ot"]'); await expect(page.locator('#batchN')).toHaveText('已選 0 張');                              // 換類別：被藏起來的勾選清掉
+    await page.click('[data-mf="all"]'); await page.click('#pickAll'); await expect(page.locator('#batchN')).toHaveText('已選 4 張');
+    await page.fill('#rj_T3', '另一張的理由'); await page.click('#pickAll'); await expect(page.locator('#batchN')).toHaveText('已選 0 張'); await page.click('#pickAll');
+    await expect(page.locator('#rj_T3')).toHaveValue('另一張的理由');                                                               // 全選也不重畫
+    await page.click('#batchOk'); await expect(page.locator('.toast')).toContainText('已核准 4 張');
+    await expect(page.locator('#tabs button').first()).toHaveText(/待簽核（0）/);
+    await page.click('[data-tab="done"]');
+    for (const id of ['T1', 'T2', 'T3']) await expect(page.locator(`[data-team="${id}"] .chip`, { hasText: '已核准' })).toHaveCount(1);
+    await expect(page.locator('[data-team="T4"]')).toContainText('目前在「管理者」');                                           // 申請單逐層簽：簽完這一關就往上，不會直接核准
+  });
+
   test('manager mode: no sideways scrolling and tap targets are at least 44px at 320 and 390 wide', async ({ page }) => {
     for (const w of [320, 390]) {
       await page.setViewportSize({ width: w, height: 800 }); await page.goto(M); await expect(page.locator('#roleBtn')).toBeVisible();
@@ -2348,7 +2389,7 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
       for (const t of ['appr', 'done']) {
         await page.click(`[data-tab="${t}"]`);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        for (const b of await page.locator('button, input, a').all()) { if (!(await b.isVisible())) continue; const bb = await b.boundingBox(); expect(bb.height, `${t}@${w}`).toBeGreaterThanOrEqual(43.5); }
+        for (const b of await page.locator('button, input:not([type=checkbox]), label.pick, a').all()) { if (!(await b.isVisible())) continue; const bb = await b.boundingBox(); expect(bb.height, `${t}@${w}`).toBeGreaterThanOrEqual(43.5); }   // 勾選框本身 28px，但整列（label）要夠大
       }
     }
   });
