@@ -481,6 +481,19 @@ th.sortable:focus-visible{outline:2px solid var(--accent,#1F6B57);outline-offset
   .tabs button{ min-height:40px }
 }
 @media (max-width:760px){ .utility{flex-wrap:wrap} .ufield{flex:0 1 auto} .ufield select{max-width:none} .utility .ulabel{display:inline} .utility .bar-alt{display:inline} .assume small{display:inline} }
+/* 薪資單列印（存成 PDF）：平常看不到；列印時只留這一份 */
+#printArea{display:none}
+@media print{
+  body.printing-slip > *:not(#printArea){display:none!important}
+  body.printing-slip #printArea{display:block!important;color:#000;background:#fff;font-size:12.5px;line-height:1.55}
+  @page{size:A4;margin:14mm}
+}
+.slipdoc{max-width:720px;margin:0 auto;font-family:system-ui,'Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif}
+.slipdoc h1{font-size:20px;margin:0 0 2px} .slipdoc .sub{color:#555;font-size:12px;margin-bottom:10px}
+.slipdoc table{width:100%;border-collapse:collapse;margin:6px 0 10px} .slipdoc th,.slipdoc td{border:1px solid #999;padding:5px 8px;text-align:left;vertical-align:top}
+.slipdoc td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap} .slipdoc .grp td{background:#eee;font-weight:600}
+.slipdoc .tot td{font-weight:700} .slipdoc .draft{border:2px dashed #b00;color:#b00;padding:6px 10px;margin:0 0 10px;font-weight:600}
+.slipdoc .fm{color:#555;font-size:11px}
 </style>
 <!--#artifact-split-->
 </head>
@@ -3924,7 +3937,7 @@ function dqSlip(){
       <div class="tile"><span class="k">${esc(both('代扣合計','Deductions'))}</span><span class="v" style="font-size:18px">−${money(r.stat+r.adjNeg)}</span></div>
       <div class="tile"><span class="k">${esc(both('實發金額','Net pay'))}</span><span class="v" style="font-size:18px">${money(r.net)}</span></div>
     </div>
-    <section class="card"><div class="card-h"><h2>${esc(both('薪資袋','Payslip'))}</h2><span class="en mono">${mon}</span></div>
+    <section class="card"><div class="card-h"><h2>${esc(both('薪資袋','Payslip'))}</h2><span class="en mono">${mon}</span><button class="btn ghost mini" type="button" data-slippdf="${u.id}:${mon}">${esc(both('列印／存成 PDF（草稿）','Print / save as PDF (draft)'))}</button></div>
       <div class="tablewrap"><table>
         <thead><tr><th>${bi('項目','Item')}</th><th>${bi('算式','Formula')}</th><th>${bi('金額','Amount')}</th></tr></thead>
         <tbody>${grp('earn')}${grp('att')}
@@ -7025,6 +7038,39 @@ function payLinesHTML(r){
       <tr><td>${esc(both('公司人事成本','Total labor cost'))}</td><td class="muted mono" style="font-size:11.5px">${esc(both('應發 + 雇主負擔','gross + employer cost'))}</td><td class="num">${money(r.gross+r.er.total)}</td></tr>
     </tbody></table></div>`;
 }
+/* 薪資單（PDF 草稿）：把一位員工一個月的薪資整理成可列印的 A4 單據，用瀏覽器的「列印 › 另存為 PDF」存檔，不另外裝套件。
+   欄位與版面是草稿：正式的月薪制、拆帳制薪資單格式還沒收到，收到後再照格式調整；拆帳制（仁寶）的實領明細另在拆帳制頁籤，這張先涵蓋月薪制與時薪制。
+   員工版只列個人的項目與實發，不列雇主負擔與公司人事成本。 */
+function payslipDocHTML(empId, month){
+  const p=person(empId), r=calcPay(empId, month), rec=empRecord(empId).basic||{}, cash=payMethodOf(empId)==='cash', L=l=>state.lang==='zh'?l.zh:l.en;
+  const grp=g=>{ const ls=r.lines.filter(l=>l.g===g); if(!ls.length) return '';
+    return `<tr class="grp"><td colspan="3">${esc(both(PAY_GROUPS[g].zh,PAY_GROUPS[g].en))}</td></tr>`+ls.map(l=>`<tr><td>${esc(L(l))}</td><td class="fm">${esc(l.formula)}</td><td class="num">${g==='earn'?'':'−'}${money(l.amt)}</td></tr>`).join(''); };
+  return `<div class="slipdoc">
+    <div class="draft">${esc(both('草稿：版面與欄位待正式薪資單格式確認後調整','DRAFT: layout and fields will follow the final payslip format'))}</div>
+    <h1>${esc(both('薪資單','Payslip'))} ${esc(month)}</h1>
+    <div class="sub">${esc(unit(p.unit).zh)}</div>
+    <table><tbody>
+      <tr><td>${esc(both('姓名','Name'))}</td><td>${esc(empName(empId))}</td><td>${esc(both('員工編號','Employee no.'))}</td><td>${esc(empId)}</td></tr>
+      <tr><td>${esc(both('職稱','Title'))}</td><td>${esc(TITLES[p.title].zh)}</td><td>${esc(both('計薪方式','Pay basis'))}</td><td>${esc(both(payLabel(p).zh,payLabel(p).en))}</td></tr>
+      <tr><td>${esc(both('發薪日','Pay day'))}</td><td>${esc(payDay(month))}</td><td>${esc(both('發放方式','Paid by'))}</td><td>${esc(cash?both('現金發放','Cash'):both('銀行轉帳 ','Bank transfer ')+mask(rec.acct||'',4))}</td></tr>
+    </tbody></table>
+    <table><thead><tr><th>${esc(both('項目','Item'))}</th><th>${esc(both('算式','Formula'))}</th><th>${esc(both('金額','Amount'))}</th></tr></thead><tbody>
+      ${grp('earn')}${grp('att')}
+      <tr class="tot"><td colspan="2">${esc(both('應發金額','Gross pay'))}</td><td class="num">${money(r.gross)}</td></tr>
+      ${grp('stat')}${grp('other')}
+      <tr class="tot"><td colspan="2">${esc(both('實發金額','Net pay'))}</td><td class="num">${money(r.net)}</td></tr>
+    </tbody></table>
+    <div class="fm">${esc(both('本單僅供本人核對，如有疑問請洽人資。','For your own checking; please ask HR if anything looks wrong.'))}</div></div>`;
+}
+function printPayslip(empId, month){
+  let box=document.getElementById('printArea'); if(!box){ box=document.createElement('div'); box.id='printArea'; document.body.appendChild(box); }
+  const oldTitle=document.title;
+  box.innerHTML=payslipDocHTML(empId, month); document.body.classList.add('printing-slip'); document.title='薪資單_'+empId+'_'+month;
+  const done=()=>{ document.body.classList.remove('printing-slip'); document.title=oldTitle; box.innerHTML=''; window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done);
+  try{ window.print(); }finally{ if(!('onafterprint' in window)) done(); }
+}
+document.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-slippdf]'); if(b){ const [id,m]=b.dataset.slippdf.split(':'); printPayslip(id,m); } });
 function openPayslip(empId, month){
   const p=person(empId), run=payrun(month), inp=payInputs(empId,month), r=payMath(inp), adj=run.adj[empId]||[];
   const otRows=OT_REQ.filter(o=>o.emp===empId&&o.status==='approved'&&o.date.startsWith(month));
@@ -7037,6 +7083,7 @@ function openPayslip(empId, month){
         <span class="avatar" style="width:40px;height:40px;font-size:15px">${esc(empName(empId).slice(0,1))}</span>
         <div><h2 style="font-size:16px">${esc(empName(empId))} <span class="muted mono" style="font-size:12px">${empId} · ${month}</span></h2>
           <div class="muted" style="font-size:12px">${esc(TITLES[p.title].zh)} · ${esc(unit(p.unit).zh)} · ${esc(isHourlyPay(p)?both('時薪制 '+inp.hourly+' 元','Hourly '+inp.hourly):isDriver(p)?both('開車月薪制＋居服時薪 '+inp.homeRate+' 元','Driving: monthly + home-care hourly '+inp.homeRate):both('月薪制','Monthly'))} · ${payChip(payMethodOf(empId))}</div></div>
+        <button class="btn ghost mini" type="button" data-slippdf="${empId}:${month}" style="margin-left:auto;margin-right:8px">${esc(both('列印／存成 PDF（草稿）','Print / save as PDF (draft)'))}</button>
         <button class="x" data-close aria-label="${esc(both('關閉','Close'))}">✕</button>
       </div>
       <div class="drawer-b">
