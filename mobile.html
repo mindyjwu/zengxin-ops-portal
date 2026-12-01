@@ -120,6 +120,7 @@ nav.tabs button[aria-current="true"]{color:var(--accent);font-weight:700}
 <div class="app">
   <header class="top">
     <div class="who"><b id="hName">示範員工</b><span id="hSub"></span></div>
+    <button class="iconbtn" id="roleBtn" aria-label="切換示範身分：員工或主管">員工</button>
     <button class="iconbtn" id="themeBtn" aria-label="切換日夜模式">自動</button>
   </header>
   <main id="view" aria-live="polite"></main>
@@ -143,6 +144,8 @@ const SHIFTS = {
 const shiftSpan = sh => sh.segs.map((g,i)=>g[0]&&g[1]?`${g[0]}–${g[1]}`:`第 ${i+1} 段 ${sh.hours?sh.hours[i]+' 小時':''}`).join('、');
 const LEAVE_TYPES = ['特休','病假','事假','家庭照顧假','生理假','婚假','一類喪假（8 日）','二類喪假（6 日）','三類喪假（3 日）','產假（女）','產假 4 週（女）','產假 1 週（女）','產假 5 日（女）','產檢假（女）','陪產檢及陪產假（男）','公傷病假','公假','天災停班'];
 const TABS = [{id:'punch',zh:'打卡',ic:'⏱'},{id:'hours',zh:'工時',ic:'🗒'},{id:'leave',zh:'請假',ic:'🌴'},{id:'cal',zh:'月曆',ic:'📅'},{id:'biz',zh:'申請單',ic:'📝'}];
+const MTABS = [{id:'appr',zh:'待簽核',ic:'✅'},{id:'done',zh:'已處理',ic:'🗂'}];
+const tabsFor = () => S.role==='mgr' ? MTABS : TABS;
 const pad = n => String(n).padStart(2,'0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -182,9 +185,25 @@ function bizSeeds(){
     {id:'Q2',kind:'quote',filed:back(8),amount:85000,f:{who:'示範對象・居家服務方案',note:'年度合約報價'},steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i===0?'ok':'wait'})),status:'pending',demo:true}
   ];
 }
-let S = {tab:'punch', punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
-function load(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j&&typeof j==='object') S={...S,...j,tab:'punch',err:'',sel:null}; }catch(e){} }
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,shift:S.shift})); }catch(e){} }
+/* 主管端（示範）：換成「主管」身分後，看到同事送來、輪到這個職位簽的單。自己送的單不會出現在自己的待簽核（不能簽自己的單，和營運入口一致）；駁回一定要寫理由。
+   同事與單據是虛構的，只存在這支手機的瀏覽器；真正的簽核仍在營運入口。簽核人依組織圖 V3：示範主管 = 日照主管（業務負責人）。 */
+const MGR_ROLE = '日照主管（業務負責人）';
+function teamSeeds(){
+  const back=n=>addDay(ymd(now()),-n);
+  return [
+    {id:'T1',who:'王小明（示範）',kind:'leave',title:'病假',lines:[`${back(-1).slice(5).replace('-','/')}，${fmtDH(8)}`,'事由：感冒就醫'],filed:back(1),status:'待簽核'},
+    {id:'T2',who:'林小美（示範）',kind:'ot',title:'加班單',lines:[`${back(1).slice(5).replace('-','/')} 18:00–20:00，2.0 小時`,'事由：個案家屬臨時需要協助'],filed:back(1),status:'待簽核'},
+    {id:'T3',who:'陳小華（示範）',kind:'fix',title:'補刷卡',lines:[`${back(2).slice(5).replace('-','/')} 下班卡 17:05`,'事由：手機沒電'],filed:back(2),status:'待簽核'},
+    {id:'T4',who:'張主任（示範）',kind:'biz',title:'報價單',lines:['對象：示範對象・日間照顧方案','金額：'+bizMoney(120000)],amount:120000,filed:back(5),status:'pending',steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i===0?'ok':'wait'}))},
+    {id:'T5',who:'李小芬（示範）',kind:'biz',title:'出差申請',lines:['地點：台北市・外部教育訓練','金額：'+bizMoney(1500)],amount:1500,filed:back(1),status:'pending',steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i<2?'ok':'wait'}))}   // 已簽到「管理者」這一關，不在主管的待簽核
+  ];
+}
+const teamCur = r => r.kind==='biz' ? (r.steps.find(x=>x.st==='wait')||{}).role : null;
+const teamOpen = r => r.kind==='biz' ? (r.status==='pending'&&teamCur(r)===MGR_ROLE) : r.status==='待簽核';
+const teamLate = r => r.kind==='biz' && r.status==='pending' && ymd(now())>bizDue(r) ? Math.round((new Date(ymd(now())+'T00:00:00')-new Date(bizDue(r)+'T00:00:00'))/86400000) : 0;
+let S = {tab:'punch', role:'staff', team:null, punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
+function load(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j&&typeof j==='object') S={...S,...j,tab:(j.role==='mgr'?'appr':'punch'),err:'',sel:null}; }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,team:S.team,role:S.role,shift:S.shift})); }catch(e){} }
 function toast(m){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
 
 /* ---------- 示範出勤紀錄：本月、今天以前，依日期固定產生（不是真實資料） ---------- */
@@ -230,11 +249,14 @@ function monthDays(){ const n=now(), y=n.getFullYear(), m=n.getMonth(), last=new
 
 /* ---------- 畫面 ---------- */
 function render(){
-  document.getElementById('hSub').textContent=`${DEMO.title}・${DEMO.unit}`;
+  const mg=S.role==='mgr';
+  document.getElementById('hName').textContent=mg?'示範主管':DEMO.name;
+  document.getElementById('hSub').textContent=mg?`${MGR_ROLE}・${DEMO.unit}`:`${DEMO.title}・${DEMO.unit}`;
+  document.getElementById('roleBtn').textContent=mg?'主管':'員工';
   document.getElementById('ver').textContent=`手機版 v${APP_VERSION}・修訂 ${APP_REVISION}`;
-  document.getElementById('tabs').innerHTML=TABS.map(t=>`<button data-tab="${t.id}" aria-current="${S.tab===t.id}"><span aria-hidden="true">${t.ic}</span>${t.zh}</button>`).join('');
+  document.getElementById('tabs').innerHTML=tabsFor().map(t=>`<button data-tab="${t.id}" aria-current="${S.tab===t.id}"><span aria-hidden="true">${t.ic}</span>${t.zh}${t.id==='appr'?`（${S.team.filter(teamOpen).length}）`:''}</button>`).join('');
   const v=document.getElementById('view');
-  v.innerHTML=`<div class="demo">示範版：人物與出勤資料是虛構的；不會使用手機定位或相機，資料只存在這支手機的瀏覽器。</div>`+({punch:vPunch,hours:vHours,leave:vLeave,cal:vCal,biz:vBiz}[S.tab])();
+  v.innerHTML=`<div class="demo">示範版：人物與出勤資料是虛構的；不會使用手機定位或相機，資料只存在這支手機的瀏覽器。</div>`+({punch:vPunch,hours:vHours,leave:vLeave,cal:vCal,biz:vBiz,appr:vAppr,done:vDone}[S.tab])();
   bind();
   const themeLabel={auto:'自動',light:'日間',dark:'夜間'}[themePref()]; document.getElementById('themeBtn').textContent=themeLabel;
 }
@@ -331,6 +353,26 @@ function vBiz(){
   <section class="card"><h2>我的申請單</h2>${mine.length?mine.map(card).join(''):'<div class="muted">還沒有申請單</div>'}
     <div class="muted" style="margin-top:8px">手機版先讓你送單、看進度與逾期、抽單與結案；主管在營運入口簽核（這個示範版沒有主管端）。</div></section>`;
 }
+function teamCard(r,open){
+  const late=teamLate(r), st=r.kind==='biz'?BIZ_STATUS[r.status]:{zh:r.status,cls:r.status==='已核准'?'ok':r.status==='已駁回'?'crit':'warn'};
+  const steps=r.kind==='biz'?`<div class="steps" aria-label="簽核進度">${r.steps.map(x=>`<span>${x.st==='ok'?'✓':x.st==='no'?'✗':'○'} ${esc(x.role)}</span>`).join(' → ')}</div>`:'';
+  const sub=r.kind==='biz'&&r.status==='pending'&&!open?`<div class="muted">已簽過，目前在「${esc(teamCur(r)||'')}」</div>`:'';
+  return `<div class="card" data-team="${esc(r.id)}" style="margin:0 0 10px"><div class="row"><div class="l"><b>${esc(r.who)}</b>・${esc(r.title)}${r.kind==='biz'?` <span class="chip">申請單</span>`:''}
+      ${r.lines.map(x=>`<div class="muted">${esc(x)}</div>`).join('')}${steps}${sub}${r.note?`<div class="muted">${esc(r.note)}</div>`:''}</div>
+      <div style="text-align:right"><span class="chip ${st.cls}">${esc(st.zh)}</span>${late?`<div><span class="chip crit">逾期 ${late} 天</span></div>`:''}</div></div>
+    ${open?`<label for="rj_${esc(r.id)}">駁回理由（駁回時必填）</label><input id="rj_${esc(r.id)}" lang="zh-Hant" autocomplete="off">
+      <div class="err" id="re_${esc(r.id)}" role="alert"></div>
+      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" data-ok="${esc(r.id)}">核准</button><button class="btn ghost" style="flex:1" data-no="${esc(r.id)}">駁回</button></div>`:''}</div>`;
+}
+function vAppr(){
+  const open=S.team.filter(teamOpen);
+  return `<section class="card"><h2>待我簽核（${open.length}）</h2>${open.length?'':'<div class="muted">目前沒有要簽的單</div>'}</section>`+open.map(r=>teamCard(r,true)).join('')+
+    `<div class="muted" style="margin:6px 0 12px">示範：同事與單據是虛構的。你自己送出的單不會出現在這裡（不能簽自己的單）；駁回一定要寫理由。真正的簽核在營運入口。</div>`;
+}
+function vDone(){
+  const done=S.team.filter(r=>!teamOpen(r));
+  return `<section class="card"><h2>已處理（${done.length}）</h2>${done.length?'':'<div class="muted">還沒有處理過的單</div>'}</section>`+done.map(r=>teamCard(r,false)).join('');
+}
 function vCal(){
   const n=now(), y=n.getFullYear(), m=n.getMonth(), first=new Date(y,m,1).getDay(), days=monthDays(), t=ymd(n);
   const cells=Array.from({length:first},()=>'<button class="blank" tabindex="-1" aria-hidden="true"></button>').join('')+days.map(d=>{
@@ -368,6 +410,15 @@ function bind(){
   document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{ S.sel=b.dataset.day; render(); });
   document.querySelectorAll('[data-withdraw]').forEach(b=>b.onclick=()=>{ const l=S.leave[+b.dataset.withdraw]; if(l){ l.status='已撤回'; save(); render(); toast('已撤回'); } });
   document.getElementById('themeBtn').onclick=cycleTheme;
+  document.getElementById('roleBtn').onclick=()=>{ S.role=S.role==='mgr'?'staff':'mgr'; S.tab=S.role==='mgr'?'appr':'punch'; S.err=''; S.sel=null; save(); render(); scrollTo(0,0); toast(S.role==='mgr'?'已切換成主管（示範）':'已切換成員工（示範）'); };
+  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{ const r=S.team.find(x=>x.id===b.dataset.ok); if(!r||!teamOpen(r)) return;
+    if(r.kind==='biz'){ const st=r.steps.find(x=>x.st==='wait'); st.st='ok'; if(!r.steps.some(x=>x.st==='wait')) r.status='approved'; } else r.status='已核准';
+    r.note=''; save(); render(); toast(`已核准 ${r.who} 的${r.title}`); });
+  document.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{ const r=S.team.find(x=>x.id===b.dataset.no); if(!r||!teamOpen(r)) return;
+    const why=(document.getElementById('rj_'+r.id).value||'').trim();
+    if(!why){ document.getElementById('re_'+r.id).textContent='駁回一定要寫理由'; return; }
+    if(r.kind==='biz'){ r.steps.find(x=>x.st==='wait').st='no'; r.status='rejected'; } else r.status='已駁回';
+    r.note='駁回理由：'+why; save(); render(); toast(`已駁回 ${r.who} 的${r.title}`); });
   const val=id=>document.getElementById(id).value;
   const otf=document.getElementById('otForm'); if(otf) otf.onsubmit=e=>{ e.preventDefault();
     let err=need(val('otWhy'),'請填寫事由')||need(val('otDate'),'請選日期')||need(val('otFrom'),'請選開始時間')||need(val('otTo'),'請選結束時間');
@@ -414,7 +465,7 @@ function syncPending(){ if(!navigator.onLine) return 0; let c=0; Object.values(S
 window.addEventListener('online',()=>{ syncPending(); render(); });
 window.addEventListener('offline',()=>{ if(S.tab==='punch') render(); });
 setInterval(()=>{ const c=document.getElementById('clk'); if(c){ const n=now(); c.textContent=`${hm(n)}:${pad(n.getSeconds())}`; } },1000);
-load(); if(!Array.isArray(S.biz)){ S.biz=bizSeeds(); save(); } syncPending(); render();
+load(); if(!Array.isArray(S.biz)){ S.biz=bizSeeds(); save(); } if(!Array.isArray(S.team)){ S.team=teamSeeds(); save(); } if(S.role!=='mgr') S.role='staff'; syncPending(); render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

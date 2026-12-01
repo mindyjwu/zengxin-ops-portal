@@ -2277,6 +2277,51 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await expect(page.locator('[data-biz="Q1"] .chip', { hasText: '已結案' })).toHaveCount(1);
   });
 
+  test('manager mode: switch identity, approve / reject (reason required), multi-step requests, and it survives reload', async ({ page }) => {
+    await openM(page);
+    await page.click('#roleBtn');
+    await expect(page.locator('#hName')).toHaveText('示範主管'); await expect(page.locator('#tabs button')).toHaveText([/待簽核（4）/, /已處理/]);
+    await expect(page.locator('[data-team="T1"]')).toContainText('王小明'); await expect(page.locator('[data-team="T4"]')).toContainText(/逾期 \d+ 天/);
+    await expect(page.locator('[data-team="T5"]')).toHaveCount(0);                        // 已簽到「管理者」，不是主管這一關
+    await expect(page.locator('#view')).toContainText('不能簽自己的單');
+    await page.click('[data-no="T1"]'); await expect(page.locator('#re_T1')).toContainText('駁回一定要寫理由');   // 駁回必填理由
+    await page.fill('#rj_T1', '當天人力不足'); await page.click('[data-no="T1"]');
+    await expect(page.locator('.toast')).toContainText('已駁回'); await expect(page.locator('[data-team="T1"]')).toHaveCount(0);
+    await page.click('[data-ok="T2"]'); await page.click('[data-ok="T3"]');
+    await page.click('[data-ok="T4"]');                                                   // 多關：簽完這一關還要往上，所以離開待簽核但不是「已核准」
+    await expect(page.locator('#tabs button').first()).toHaveText(/待簽核（0）/);
+    await page.click('[data-tab="done"]');
+    await expect(page.locator('[data-team="T1"]')).toContainText('駁回理由：當天人力不足'); await expect(page.locator('[data-team="T1"] .chip', { hasText: '已駁回' })).toHaveCount(1);
+    await expect(page.locator('[data-team="T2"] .chip', { hasText: '已核准' })).toHaveCount(1);
+    await expect(page.locator('[data-team="T4"]')).toContainText('目前在「管理者」'); await expect(page.locator('[data-team="T5"]')).toBeVisible();
+    await page.reload(); await expect(page.locator('#hName')).toHaveText('示範主管'); await page.click('[data-tab="done"]');
+    await expect(page.locator('[data-team="T2"] .chip', { hasText: '已核准' })).toHaveCount(1);
+    await page.click('#roleBtn'); await expect(page.locator('#hName')).toHaveText('示範員工'); await expect(page.locator('#tabs button')).toHaveCount(5);   // 切回員工
+    await expect(page.locator('#punchBtn')).toBeVisible();
+  });
+
+  test('manager mode: rejecting a multi-step request marks the step and the request, and it cannot be approved again', async ({ page }) => {
+    await openM(page); await page.click('#roleBtn');
+    await page.fill('#rj_T4', '金額要再確認'); await page.click('[data-no="T4"]');
+    await page.click('[data-tab="done"]');
+    const c = page.locator('[data-team="T4"]');
+    await expect(c.locator('.chip', { hasText: '已駁回' })).toHaveCount(1); await expect(c).toContainText('✗ 日照主管（業務負責人）'); await expect(c).toContainText('駁回理由：金額要再確認');
+    await expect(c.locator('[data-ok], [data-no]')).toHaveCount(0);                      // 已處理的單不能再按核准或駁回
+    await expect(page.locator('[data-team="T4"] .chip', { hasText: '逾期' })).toHaveCount(0);   // 駁回後不再算逾期
+  });
+
+  test('manager mode: no sideways scrolling and tap targets are at least 44px at 320 and 390 wide', async ({ page }) => {
+    for (const w of [320, 390]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.goto(M); await expect(page.locator('#roleBtn')).toBeVisible();
+      if (await page.locator('#hName').textContent() !== '示範主管') await page.click('#roleBtn');
+      for (const t of ['appr', 'done']) {
+        await page.click(`[data-tab="${t}"]`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        for (const b of await page.locator('button, input, a').all()) { if (!(await b.isVisible())) continue; const bb = await b.boundingBox(); expect(bb.height, `${t}@${w}`).toBeGreaterThanOrEqual(43.5); }
+      }
+    }
+  });
+
   test('calendar: statuses have text (not colour only), tapping a day shows its record', async ({ page }) => {
     await openM(page);
     await tab(page, 'cal');
