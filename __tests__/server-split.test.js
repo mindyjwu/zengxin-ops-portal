@@ -8,7 +8,7 @@ const { seed } = require('../server/seed');
 const S = require('../server/split-engine');
 
 const win = {}; new Function('window', fs.readFileSync(path.resolve(__dirname, '../web/svc-parse.js'), 'utf8'))(win);
-const { svcAggregate, toPayload } = win.SvcParse;
+const { svcAggregate, toPayload, extrasFromSheets, extrasToRows } = win.SvcParse;
 const HEAD = ['案號', '服務項目代碼', '服務項目類別', '項目服務次數', '居服員姓名', '服務日期', '服務時間長度(分)', '項目單價', '加班類型', '居住(區)', '服務單位', '服務狀態'];
 const ROWS = [HEAD,
   ['T-1', 'BA07', '協助沐浴及洗頭', '1', '測試員甲', '2026-10-05', '60', '325', '正常班', '竹北市', '機構一', '已簽退'],
@@ -94,6 +94,49 @@ describe('engine: team-lead allowance and automatic labor / health / pension wit
     expect(S.pay(cfg, { ...base, insMode: 'auto', insurance: null }).ins.mode).toBe('ledger');               // 選了自動但沒有投保資料：照清冊
     expect(S.pay(cfg, { ...base, extras: { labor: 378, health: 940, pension: 455 } }).ins.differs).toBe(false);
     expect(S.pay(cfg, { ...base, insMode: 'auto', extras: { otherDed: 50, labor: 5 } }).deducts.map(d => d.k)).toEqual(['otherDed', 'labor', 'health', 'pension']);   // 其他代扣照扣
+  });
+});
+
+describe('reading the extra sheets of the 仁寶 workbook (same reading as the portal)', () => {
+  const sheets = [
+    { name: '員工AA碼拆帳明細', rows: [['說明列'], ['姓名', '分配金額', '服務日期', '備註'], ['測試 員甲', '1,200', '115年10月05日', 'x'], ['測試員甲', '300', '2026-10-06', ''], ['測試員乙', '500', '2026-09-30', ''], ['外部人員', '99', '2026-10-01', ''], ['', '5', '2026-10-01', '']] },
+    { name: '交通津貼', rows: [['居服員姓名', '交通津貼', '金額'], ['測試員甲', '10公里', '60'], ['測試員甲', '20公里以上', '120'], ['測試員乙', '偏鄉', '600'], ['測試員乙', '其他', '40']] },
+    { name: '其他加項', rows: [['員工', '計薪月份', '發放項目', '發放金額'], ['測試員甲', '115年10月', '介紹費', '1000'], ['測試員甲', '115年10月', '組長津貼', '800'], ['測試員甲', '115年10月', '獎勵', '200'], ['測試員甲', '115年09月', '介紹費', '7777'], ['測試員乙', '115年10月', '見習', '100'], ['測試員乙', '115年10月', '新進', '50'], ['測試員乙', '115年10月', '開案費', '30']] },
+    { name: '其他扣項', rows: [['員工', '計薪月份', '扣除項目', '扣除金額'], ['測試員甲', '115年10月', '勞保自付額', '700'], ['測試員甲', '115年10月', '健保自付額', '900'], ['測試員甲', '115年10月', '勞退自提', '400'], ['測試員甲', '115年10月', '強制執行', '1500'], ['測試員乙', '115年10月', '責任險', '60'], ['測試員乙', '115年10月', '借支', '300'], ['測試員乙', '115年10月', '勞保', '0'], ['測試員甲', '115年09月', '勞保自付額', '5555']] },
+    { name: '投保資料', rows: [['姓名', '勞保投保薪資', '健保投保金額', '眷屬口數', '勞退提繳工資', '自提%', '投保日數'], ['測試員甲', '30300', '30300', '1', '30300', '3', '15'], ['測試員乙', '29500', '29500', '0', '29500', '0', '']] }];
+  const people = [{ empNo: 'J020022', name: '測試員甲', workers: ['測試員甲'], extras: { transport10: 999, labor: 1, otherDed: 77 }, plan: 'B', isLead: true, insMode: 'auto', insurance: null },
+    { empNo: 'J020023', name: '測試員乙', workers: ['測試員乙'], extras: {}, plan: null, isLead: false, insMode: null, insurance: null },
+    { empNo: 'J020024', name: '沒出現的人', workers: [], extras: { aaReward: 55, otherAdd: 66 }, plan: null, isLead: false, insMode: null, insurance: null }];
+  test('each sheet is read the way the portal reads it (name spaces ignored, ROC and ISO dates, amounts with commas, bad rows skipped)', () => {
+    const X = extrasFromSheets(sheets);
+    expect(X.problems).toEqual([]);
+    expect(X.aa.by['2026-10']['測試員甲']).toMatchObject({ amt: 1500, n: 2 }); expect(X.aa.by['2026-09']['測試員乙'].amt).toBe(500); expect(X.aa.skipped).toBe(1);
+    expect(X.trip.by['測試員甲']).toMatchObject({ k10: 60, k20: 120, amt: 180 }); expect(X.trip.by['測試員乙']).toMatchObject({ rural: 600, other: 40 });
+    expect(X.adds.rows).toHaveLength(7); expect(X.deds.skipped).toBe(1);                                         // 金額 0 的扣項略過
+    expect(X.ins.by['測試員甲']).toEqual({ name: '測試員甲', labor: 30300, health: 30300, dep: 1, pension: 30300, selfPct: 3, days: 15 }); expect(X.ins.by['測試員乙'].days).toBe('');
+    expect(JSON.stringify(X)).not.toMatch(/備註|說明列/);
+  });
+  test('missing columns are reported, not guessed; nothing readable gives null', () => {
+    expect(extrasFromSheets([{ name: '員工AA碼拆帳明細', rows: [['姓名', '金額']] }]).problems[0]).toContain('找不到');
+    expect(extrasFromSheets([{ name: '其他加項', rows: [['員工', '項目']] }]).problems[0]).toContain('其他加項');
+    expect(extrasFromSheets([{ name: '服務紀錄總表', rows: [['a']] }])).toBeNull();
+  });
+  test('mapped to rows for the chosen month: sheets that were read replace their items, the rest stays; unmatched names are listed', () => {
+    const r = extrasToRows(extrasFromSheets(sheets), '2026-10', people), by = e => r.rows.find(x => x.empNo === e);
+    expect(by('J020022').extras).toEqual({ aaReward: 1500, transport10: 60, transport20: 120, intro: 1000, lead: 800, otherAdd: 200, labor: 700, health: 900, pension: 400, enforce: 1500 });   // 舊的 transport10 999、labor 1、otherDed 77 被這次讀到的取代；九月的介紹費 7777 不算
+    expect(by('J020023').extras).toEqual({ otherAdd: 640, trainee: 100, newhire: 50, open: 30, liability: 60, otherDed: 300 });   // 偏鄉 600＋其他 40 放進其他加項
+    expect(by('J020022')).toMatchObject({ plan: 'B', isLead: true, insMode: 'auto', insurance: { labor: 30300, days: 15 } });   // 方案、組長、扣款方式照原樣；投保資料用讀到的
+    expect(by('J020023').insurance).toMatchObject({ labor: 29500, days: '' });
+    expect(by('J020024').extras).toEqual({});                                                                  // 讀了 AA 與加項：這個月沒出現的人，這幾項歸零
+    expect(r.unmatched).toEqual(['外部人員']);
+    expect(r.notes.join('')).toContain('交通津貼表沒有月份'); expect(r.notes.join('')).toContain('640');
+  });
+  test('only the sheets that exist replace anything; a month without AA lines says so', () => {
+    const only = extrasToRows(extrasFromSheets([sheets[3]]), '2026-10', people), by = e => only.rows.find(x => x.empNo === e);
+    expect(by('J020024').extras).toEqual({ aaReward: 55, otherAdd: 66 });                                      // 沒讀加項與 AA：原樣
+    expect(by('J020022').extras).toEqual({ transport10: 999, labor: 700, health: 900, pension: 400, enforce: 1500 });
+    const none = extrasToRows(extrasFromSheets([sheets[0]]), '2026-08', people); expect(none.notes.join('')).toContain('2026-08'); expect(none.rows.every(x => !x.extras.aaReward)).toBe(true);
+    expect(extrasToRows(null, '2026-10', people)).toMatchObject({ empty: true, rows: [] });
   });
 });
 
