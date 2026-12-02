@@ -9,3 +9,7 @@ Expected items (currently only in past chat sessions — export and add):
 - Daycare operations portal system analysis (bilingual)
 
 Do not commit files containing real employee data or client financials to a public repo.
+
+Already here:
+- `UAT驗收劇本與檢查清單.xlsx` — UAT scenarios with result column, assumptions to confirm, reconciliation data list, defect log (generated from the same content as `docs/UAT_PLAN.md` and `docs/UAT_PRECHECK.md`).
+- `向勞保局與健保署詢問清單.md` — questions to put to the BLI and NHIA about part-month enrolment and withdrawal.
