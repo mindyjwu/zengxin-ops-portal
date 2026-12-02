@@ -90,6 +90,12 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 - 權限同時薪制。`GET /rules?month=`、`PUT /rules`（給付表、業績獎金區間、偏鄉津貼、加項或扣項，有生效月份）；`POST /rows`（方案與加扣項）、`PUT /deductions`、`DELETE /rows/:month/:empNo`；`GET /results?month=`（對不到員編的列在 `unmatched`）；`/payslips`、`/payslip`、`/publish`、`/reopen`、`/events` 與時薪制相同（`server/pay-months.js`）。
 - 引擎在 `server/split-engine.js`（純函式）；預設規則取自 `server/svc-config.json`；員工自己的薪資單用 `GET /api/payslips/mine/:month?kind=split`。網頁：`#/split`、`#/split/import`、`#/split/rules`；薪資單 `/payslip.html?kind=split&...`。
 
+## 勞保、健保、勞退（/api/pay/insurance）
+- 權限同其他薪資功能（看＝薪資權限＋`pay.run` 不是「不可」）；沒有登入 401、沒有權限 403 並寫稽核。試算不存任何資料，稽核只記月份範圍與天數、不記金額。
+- `GET /rates?month=YYYY-MM` 該月適用的費率版本（含 `verified`）、分級表各級金額與職災薪資上下限；`POST /estimate {from, to, start?, end?, labor, health, pension, dep?, selfPct?, hmode?}` 離職預扣等試算（`hmode`：`rule` 預設＝依健保署規定｜`full`｜`prorate`｜`none`），錯誤回 400 與代碼（`bad_months`、`months_order`、`months_too_many`、`end_before_start`、`no_grade`、`bad_date`、`bad_amount`、`bad_hmode`）。
+- 引擎在 `server/insurance-engine.js`（純函式，規則寫在檔頭）；分級表與費率在 `server/insurance-config.json`，**必須和網站的 `INS_TABLES`、`INS_RATES` 一致**（`__tests__/server-insurance.test.js` 比對；`__tests__/portal.e2e.test.js` 另用 200 多組案例比對網站與引擎的每一個數字）。人資在網站上傳的新分級表目前只存在網站，還沒存進後端——要上線前要補「版本存資料庫」。
+- 還沒做：每位員工的月保費（要等後端算薪接上員工資料與投保資料）、薪資單的勞健保代扣。
+
 ## 月薪制薪資資料（/api/pay/salary）
 - 權限同其他薪資功能（看＝薪資權限＋`pay.run` 不是「不可」；改＝該頁可編輯，目前只有人資）。
 - `GET /?asOf=` 某天適用的底薪、專業加給與其他加給（含未登錄的人與提醒；合計＝三欄相加）；`GET /history/:empNo`；`GET /segments/:empNo?month=` 月內分段（按天數）；`POST /entries {empNo, kind: hire|raise|correction, effectiveFrom, baseSalary, professionalAllowance, otherAllowance（不填＝0）, reason, correctsId?}`；`POST /import {rows, reason}` 整份一起成功（每列可帶 `otherAllowance`）。其他加給不計入扣薪與加班的基準（基準＝底薪＋專業加給，見 `salary-engine` 的 `deductionBase`）。資料表欄位 `other_allowance` 由 migration 012 新增，既有紀錄補 0。

@@ -15,6 +15,7 @@ const { hourlyRouter } = require('./hourly');
 const { payslipsRouter } = require('./pay-months');
 const { splitRouter } = require('./split');
 const { salaryRouter } = require('./salary');
+const { insuranceRouter } = require('./insurance');
 const path = require('path');
 
 function createApp({ db, verifyGoogle, config, storage }) {
@@ -138,6 +139,7 @@ function createApp({ db, verifyGoogle, config, storage }) {
   app.use('/api/pay/hourly', needLogin, hourlyRouter({ db, audit }));
   app.use('/api/pay/split', needLogin, splitRouter({ db, audit }));
   app.use('/api/pay/salary', needLogin, salaryRouter({ db, audit }));
+  app.use('/api/pay/insurance', needLogin, insuranceRouter({ audit }));
   app.use('/api/payslips', needLogin, payslipsRouter({ db, audit }));
   app.use('/api/requests/:id/attachments', needLogin, requestAttachmentsRouter({ db, audit, storage: files, maxBytes: maxUploadBytes, canSee, OPEN }));
   app.use('/api', needLogin, requestsRouter({ db, audit }));
