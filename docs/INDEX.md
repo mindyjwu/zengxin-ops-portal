@@ -12,6 +12,9 @@ One folder, one source of truth. Point any Claude surface (chat, Cowork, Code) a
 | `/guide.html` | User guide (Traditional Chinese) with walkthrough links |
 | `/docs/ltc-portal-walkthrough.md` | Stakeholder walkthrough (about 17 minutes) |
 | `/TEST_PLAN.md` | Test plan |
+| `/docs/UAT_PLAN.md` | 使用者驗收（UAT）計畫：範圍、人員、通過標準、45 個劇本 |
+| `/docs/UAT_PRECHECK.md` | 驗收前檢查清單：待確認的規則、需要真實資料對帳的項目、已知限制 |
+| `/docs/deliverables/UAT驗收劇本與檢查清單.xlsx` | 驗收用 Excel：劇本（可勾結果）、待確認規則、對帳資料、問題單 |
 | `/docs/BACKEND.md` | Backend architecture, local run, API notes |
 | `/docs/DEPLOY.md` | Go-live: architecture, steps, cost, security design (Google Cloud) |
 | `/docs/GCP_CHECKLIST.md` | Tick-box checklist: what to decide, who does what, go-live checks |
