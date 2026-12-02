@@ -324,9 +324,9 @@ test.describe('connected web app', () => {
     hr.page.on('pageerror', e => errs.push(e.message));
     hr.page.on('console', m => { if (m.type() === 'error' && /Content Security Policy/.test(m.text())) errs.push(m.text()); });
     await hr.page.goto(BASE + '/app.html#/salary/import');
-    const serial = await hr.page.evaluate(() => SvcParse.salaryFromFlat([['員工編號', '生效日（YYYY-MM-DD）', '底薪', '專業加給'], ['J020003', 46023, '32,000', '']]).rows[0]);
-    expect(serial).toEqual({ empNo: 'J020003', effectiveFrom: '2026-01-01', baseSalary: 32000, professionalAllowance: 0 });   // Excel 的日期數字也讀得懂
-    const csv = '員工編號,生效日（YYYY-MM-DD）,底薪,專業加給\nJ020003,2026-01-01,32000,2500\nJ020004,2026-01-01,34000,1000\n';
+    const serial = await hr.page.evaluate(() => SvcParse.salaryFromFlat([['員工編號', '生效日（YYYY-MM-DD）', '底薪', '專業加給', '其他加給'], ['J020003', 46023, '32,000', '', '1,200']]).rows[0]);
+    expect(serial).toEqual({ empNo: 'J020003', effectiveFrom: '2026-01-01', baseSalary: 32000, professionalAllowance: 0, otherAllowance: 1200 });   // Excel 的日期數字也讀得懂；其他加給欄也讀得懂
+    const csv = '員工編號,生效日（YYYY-MM-DD）,底薪,專業加給,其他加給\nJ020003,2026-01-01,32000,2500,0\nJ020004,2026-01-01,34000,1000,800\n';
     await hr.page.setInputFiles('#salFile', { name: 'salary.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + csv, 'utf8') });
     await expect(hr.page.locator('main')).toContainText('讀到 2 列');
     await hr.page.click('#salCommit');
@@ -337,11 +337,12 @@ test.describe('connected web app', () => {
     await hr.page.goto(BASE + '/app.html#/salary');
     await hr.page.fill('#asOf', '2026-06-01');
     const row = hr.page.locator('tbody tr', { hasText: 'J020003' });
-    await expect(row).toContainText('34,500');                                                       // 32,000 + 2,500
+    await expect(row).toContainText('34,500');                                                       // 32,000 + 2,500 + 0
+    await expect(hr.page.locator('tbody tr', { hasText: 'J020004' })).toContainText('35,800');       // 34,000 + 1,000 + 800（其他加給）
     await expect(hr.page.locator('main')).toContainText('還沒有登錄薪資');
     await row.locator('button', { hasText: '歷史' }).click();
     await expect(hr.page.locator('section.card', { hasText: '薪資歷史' })).toContainText('2026 年度調薪');
-    await hr.page.fill('#sDate', '2026-10-16'); await hr.page.fill('#sBase', '33000'); await hr.page.fill('#sAllow', '2500');
+    await hr.page.fill('#sDate', '2026-10-16'); await hr.page.fill('#sBase', '33000'); await hr.page.fill('#sAllow', '2500'); await hr.page.fill('#sOther', '500');
     await hr.page.click('#sSave');
     await expect(hr.page.locator('.msg.bad').last()).toContainText('原因');                           // 原因必填
     await hr.page.fill('#sReason', '年度調薪');
@@ -353,13 +354,13 @@ test.describe('connected web app', () => {
     await expect(hr.page.locator('.msg.ok').last()).toContainText('已新增');
     await expect(hr.page.locator('section.card', { hasText: '薪資歷史' })).toContainText('更正');
     await hr.page.fill('#asOf', '2026-10-20');
-    await expect(hr.page.locator('tbody tr', { hasText: 'J020003' })).toContainText('36,000');         // 以更正後為準：33,500 + 2,500
+    await expect(hr.page.locator('tbody tr', { hasText: 'J020003' })).toContainText('36,500');         // 以更正後為準：33,500 + 2,500 ＋ 其他加給 500（更正時其他加給沿用舊的）
     expect(errs).toEqual([]);
     await hr.ctx.close();
     const mgr = await login(browser, 'manager@example.test');
     await mgr.page.goto(BASE + '/app.html#/salary');
     await mgr.page.fill('#asOf', '2026-10-20');
-    await expect(mgr.page.locator('tbody tr', { hasText: 'J020003' })).toContainText('36,000');
+    await expect(mgr.page.locator('tbody tr', { hasText: 'J020003' })).toContainText('36,500');
     await expect(mgr.page.locator('.tabs')).not.toContainText('匯入');
     await expect(mgr.page.locator('button', { hasText: '歷史' }).first()).toBeVisible();
     await mgr.ctx.close();
