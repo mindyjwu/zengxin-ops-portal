@@ -88,6 +88,8 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 
 ## 拆帳制（/api/pay/split）
 - 權限同時薪制。`GET /rules?month=`、`PUT /rules`（給付表、業績獎金區間、偏鄉津貼、加項或扣項，有生效月份）；`POST /rows`（方案與加扣項）、`PUT /deductions`、`DELETE /rows/:month/:empNo`；`GET /results?month=`（對不到員編的列在 `unmatched`）；`/payslips`、`/payslip`、`/publish`、`/reopen`、`/events` 與時薪制相同（`server/pay-months.js`）。
+- **組長與勞健退自動計算（12/2，migration 013）**：`POST /rows` 每列可再帶 `isLead`（勾組長：組長津貼＝給付表「組長津貼」欄 × 自己做的每一項；同時不算手動輸入的「組長津貼」，免得重複）、`insurance`（`labor`、`health`、`pension` 級距金額、`dep` 眷屬 0–9、`selfPct` 自提 0–6、`days` 投保日數 0–30 或空白＝整月；不存身分證字號）、`insMode`（`ledger` 預設＝扣項清冊，依帳單金額；`auto`＝用投保資料自動計算，勞保依日數 ÷ 30 分項進位、健保整月、勞退自提依日數）。結果每人多 `lead`、`leadAvail`、`leadManualSkipped` 與 `ins`（`mode`、`auto`、`ledger`、`diff`、`differs`：兩邊同時回傳供核對帳單）。自動與清冊二擇一、不會重複扣；選了自動但沒有投保資料就照清冊。計算在 `server/split-engine.js`，勞保部分用 `server/insurance-engine.js`。
+
 - 引擎在 `server/split-engine.js`（純函式）；預設規則取自 `server/svc-config.json`；員工自己的薪資單用 `GET /api/payslips/mine/:month?kind=split`。網頁：`#/split`、`#/split/import`、`#/split/rules`；薪資單 `/payslip.html?kind=split&...`。
 
 ## 勞保、健保、勞退（/api/pay/insurance）

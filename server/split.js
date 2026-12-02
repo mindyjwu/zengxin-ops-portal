@@ -22,7 +22,17 @@ function cleanRow(x) {
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(empNo)) return { error: 'bad_emp_no', why: empNo };
   if (x.plan != null && x.plan !== '' && !plan) return { error: 'bad_plan', empNo };
   for (const [k, v] of Object.entries(x.extras || {})) { if (!EXTRA_KEYS.has(k)) return { error: 'bad_extra', why: k, empNo }; const n = money(v ?? 0); if (n == null) return { error: 'bad_value', why: k, empNo }; if (n) extras[k] = n; }
-  return { row: { empNo, name, plan, extras } };
+  /* 組長、投保資料、勞健退扣款方式（和營運入口拆帳制頁籤一樣）；投保資料只收級距金額、眷屬、自提%、日數 */
+  if (x.isLead != null && typeof x.isLead !== 'boolean') return { error: 'bad_is_lead', empNo };
+  if (x.insMode != null && x.insMode !== '' && !['auto', 'ledger'].includes(x.insMode)) return { error: 'bad_ins_mode', empNo };
+  let insurance = null;
+  if (x.insurance != null) {
+    const I = x.insurance, g = (k, max) => { const n = I[k] === '' || I[k] == null ? 0 : +I[k]; return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : null; };
+    const labor = g('labor', 1e6), health = g('health', 1e6), pension = g('pension', 1e6), dep = g('dep', 9), selfPct = g('selfPct', 6), days = I.days === '' || I.days == null ? '' : g('days', 30);
+    if ([labor, health, pension, dep, selfPct, days].some(v => v === null)) return { error: 'bad_insurance', empNo };
+    insurance = { labor, health, pension, dep, selfPct, days };
+  }
+  return { row: { empNo, name, plan, extras, isLead: x.isLead === true, insurance, insMode: x.insMode === 'auto' || x.insMode === 'ledger' ? x.insMode : null } };
 }
 
 function splitRouter({ db, audit }) {
@@ -57,9 +67,9 @@ function splitRouter({ db, audit }) {
     for (const x of rows.rows) { const p = claimed.has(x.emp_no) && !by.has(x.emp_no) ? null : person(x.emp_no); if (p) { p.row = x; if (!p.name) p.name = x.name; } }
     const ids = [...by.keys()], rr = (await db.query('SELECT e.id, e.role, u.name AS unit FROM employees e LEFT JOIN units u ON u.id=e.unit_id WHERE e.id = ANY($1::text[])', [ids])).rows, roster = new Map(rr.map(e => [e.id, e.role])), unitOf = new Map(rr.map(e => [e.id, e.unit]));
     const people = ids.sort().map(id => {
-      const p = by.get(id), plan = p.row && p.row.plan ? p.row.plan : roster.get(id) === 'driver' ? 'B' : 'A', input = { items: p.items, billed: p.billed, remoteCases: p.remoteCases, plan, extras: p.row ? p.row.extras : {} };
+      const p = by.get(id), plan = p.row && p.row.plan ? p.row.plan : roster.get(id) === 'driver' ? 'B' : 'A', input = { month, items: p.items, billed: p.billed, remoteCases: p.remoteCases, plan, extras: p.row ? p.row.extras : {}, isLead: !!(p.row && p.row.is_lead), insurance: p.row ? p.row.insurance : null, insMode: p.row ? p.row.ins_mode : null };
       const result = S.pay(cfg, input); result.planSource = p.row && p.row.plan ? 'input' : roster.get(id) === 'driver' ? 'role' : 'default';
-      return { empNo: id, name: p.name || id, org: unitOf.get(id) || '', minutes: p.minutes, workers: p.workers, onRoster: roster.has(id), extras: p.row ? p.row.extras : {}, plan: p.row ? p.row.plan : null, result };
+      return { empNo: id, name: p.name || id, org: unitOf.get(id) || '', minutes: p.minutes, workers: p.workers, onRoster: roster.has(id), extras: p.row ? p.row.extras : {}, plan: p.row ? p.row.plan : null, isLead: !!(p.row && p.row.is_lead), insMode: p.row ? p.row.ins_mode : null, insurance: p.row ? p.row.insurance : null, result };
     });
     return { rules, people, unmatched, blockers };
   }
@@ -90,8 +100,8 @@ function splitRouter({ db, audit }) {
     const replace = b.mode === 'replace';
     await db.tx(async q => {
       if (replace) await q('DELETE FROM pay_split_rows WHERE month=$1', [month]);
-      for (const w of rows) await q(`INSERT INTO pay_split_rows (month, emp_no, name, plan, extras, updated_by) VALUES ($1,$2,$3,$4,$5,$6)
-        ON CONFLICT (month, emp_no) DO UPDATE SET name=EXCLUDED.name, plan=EXCLUDED.plan, extras=EXCLUDED.extras, updated_by=EXCLUDED.updated_by, updated_at=now()`, [month, w.empNo, w.name, w.plan, JSON.stringify(w.extras), req.user.id]);
+      for (const w of rows) await q(`INSERT INTO pay_split_rows (month, emp_no, name, plan, extras, is_lead, insurance, ins_mode, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT (month, emp_no) DO UPDATE SET name=EXCLUDED.name, plan=EXCLUDED.plan, extras=EXCLUDED.extras, is_lead=EXCLUDED.is_lead, insurance=EXCLUDED.insurance, ins_mode=EXCLUDED.ins_mode, updated_by=EXCLUDED.updated_by, updated_at=now()`, [month, w.empNo, w.name, w.plan, JSON.stringify(w.extras), w.isLead, w.insurance ? JSON.stringify(w.insurance) : null, w.insMode, req.user.id]);
     });
     await audit(req, 'pay_rows_import', month, { kind: KIND, people: rows.length, mode: replace ? 'replace' : 'upsert' });
     res.status(201).json({ month, people: rows.length });

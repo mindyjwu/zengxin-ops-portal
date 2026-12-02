@@ -65,6 +65,38 @@ const as = async email => { const a = request.agent(app); expect((await a.post('
 const U = '/api/pay/split';
 const importSvc = async rows => { const g = svcAggregate(rows); expect(g.fatal).toBeUndefined(); const mgr = await as('manager@example.test'); expect((await mgr.post('/api/svc/imports').send(toPayload(g, 'oct.csv'))).status).toBe(201); };
 
+describe('engine: team-lead allowance and automatic labor / health / pension withholding', () => {
+  const cfg = S.DEFAULT_CONFIG, items = [{ code: 'BA07', name: '協助沐浴及洗頭', n: 2, nh: 1, amount: 0 }];
+  const I = { labor: 30300, health: 30300, pension: 30300, dep: 1, selfPct: 3 };
+  test('a ticked lead gets the 組長津貼 column for every item served, and the hand-keyed 組長津貼 is not counted twice', () => {
+    const lead = S.pay(cfg, { month: '2026-10', items, isLead: true, extras: { lead: 500 } });
+    expect(lead).toMatchObject({ isLead: true, leadAvail: 26, lead: 26, leadManualSkipped: true });            // BA07 組長津貼 13 × 2 次
+    expect(lead.adds.map(x => [x.k, x.amount])).toEqual([['lead', 26]]);                                      // 手動的 500 沒算
+    const not = S.pay(cfg, { month: '2026-10', items, extras: { lead: 500 } });
+    expect(not).toMatchObject({ isLead: false, leadAvail: 26, lead: 0, leadManualSkipped: false }); expect(not.adds.map(x => [x.k, x.amount])).toEqual([['lead', 500]]);   // 沒勾組長：照手動輸入
+    expect(lead.A).toBe(lead.itemPay + lead.bonus + 26);
+    expect(S.pay(cfg, { month: '2026-10', items: [{ code: 'XX99', name: '未知', n: 3, nh: 0 }], isLead: true }).lead).toBe(0);   // 碼別不在給付表：沒有組長津貼
+  });
+  test('the automatic figures match the portal: by days for labor and pension, a whole month for health', () => {
+    expect(S.autoInsurance('2026-10', { ...I, days: 15 })).toEqual({ labor: 378, health: 940, pension: 455, total: 1773, days: 15 });   // 348.45→348＋30.3→30；470×2；909×15/30＝454.5→455
+    expect(S.autoInsurance('2026-10', { ...I, days: '' })).toEqual({ labor: 758, health: 940, pension: 909, total: 2607, days: 30 });
+    expect(S.autoInsurance('2026-10', { ...I, days: 99 }).days).toBe(30); expect(S.autoInsurance('2026-10', { labor: 0, health: 0, pension: 0 })).toBeNull(); expect(S.autoInsurance('2026-10', null)).toBeNull();
+  });
+  test('the ledger (bill amounts) is the default; auto replaces it only when chosen and data exists; both are returned for the check', () => {
+    const base = { month: '2026-10', items, insurance: { ...I, days: 15 }, extras: { labor: 700, health: 900, pension: 400 } };
+    const led = S.pay(cfg, base);
+    expect(led.ins).toMatchObject({ mode: 'ledger', diff: 1773 - 2000, differs: true, ledger: { total: 2000 }, auto: { total: 1773 } });
+    expect(led.deducts.map(d => [d.k, d.amount])).toEqual([['labor', 700], ['health', 900], ['pension', 400]]);
+    const au = S.pay(cfg, { ...base, insMode: 'auto' });
+    expect(au.ins.mode).toBe('auto'); expect(au.deducts.map(d => [d.k, d.amount])).toEqual([['labor', 378], ['health', 940], ['pension', 455]]);
+    expect(au.C).toBe(1773); expect(au.net).toBe(au.A - 1773);                                                // 自動與清冊二擇一，不會重複扣
+    expect(au.deducts[0].item).toContain('自動計算');
+    expect(S.pay(cfg, { ...base, insMode: 'auto', insurance: null }).ins.mode).toBe('ledger');               // 選了自動但沒有投保資料：照清冊
+    expect(S.pay(cfg, { ...base, extras: { labor: 378, health: 940, pension: 455 } }).ins.differs).toBe(false);
+    expect(S.pay(cfg, { ...base, insMode: 'auto', extras: { otherDed: 50, labor: 5 } }).deducts.map(d => d.k)).toEqual(['otherDed', 'labor', 'health', 'pension']);   // 其他代扣照扣
+  });
+});
+
 describe('results from the 仁寶 import', () => {
   test('match the old draft endpoint per person, plan follows the role, unmatched workers are listed and block publishing', async () => {
     await importSvc(ROWS);
@@ -151,5 +183,33 @@ describe('permissions, publishing and the payslip', () => {
     expect((await hr.post(U + '/reopen').send({ month: '2026-10', reason: '更正交通津貼' })).status).toBe(200);
     expect((await jia.get('/api/payslips/mine/2026-10?kind=split')).status).toBe(404);
     const ev = (await hr.get(U + '/events')).body; expect(ev.map(e => e.action)).toEqual(['reopen', 'publish']);
+  });
+});
+
+describe('team lead and insurance data through the API', () => {
+  const sep = ROWS.map((r, i) => i === 0 ? r : r.map(c => String(c).replace('2026-10-', '2026-09-')));
+  test('rows carry isLead, insurance data and the withholding mode; results show the lead allowance and both withholding figures', async () => {
+    await importSvc(sep);
+    const hr = await as('hr@example.test');
+    const ins = { labor: 30300, health: 30300, pension: 30300, dep: 1, selfPct: 3, days: 15 };
+    expect((await hr.post(U + '/rows').send({ month: '2026-09', mode: 'replace', rows: [
+      { empNo: 'J020022', name: '測試員甲', isLead: true, extras: { lead: 999, labor: 700, health: 900, pension: 400 }, insurance: ins, insMode: 'auto' },
+      { empNo: 'J020023', name: '測試員乙', extras: { labor: 700, health: 900, pension: 400 }, insurance: ins }] })).status).toBe(201);
+    const res = (await hr.get(U + '/results?month=2026-09')).body, by = id => res.people.find(p => p.empNo === id);
+    const a = by('J020022'), b = by('J020023');
+    expect(a).toMatchObject({ isLead: true, insMode: 'auto', insurance: ins });
+    expect(a.result).toMatchObject({ lead: 26, leadManualSkipped: true });                            // 測試員甲：2 次 BA07（一般與假日各 1）× 13
+    expect(a.result.adds.find(x => x.k === 'lead').amount).toBe(a.result.lead); expect(a.result.deducts.map(d => [d.k, d.amount])).toEqual([['labor', 378], ['health', 940], ['pension', 455]]);
+    expect(a.result.net).toBe(a.result.A - 1773);
+    expect(b.result.lead).toBe(0); expect(b.result.ins).toMatchObject({ mode: 'ledger', ledger: { total: 2000 }, auto: { total: 1773 }, differs: true });   // 沒選自動：照清冊，並標出差異
+    expect(b.result.deducts.map(d => [d.k, d.amount])).toEqual([['labor', 700], ['health', 900], ['pension', 400]]);
+  });
+  test('bad lead, mode or insurance data is refused with the person named', async () => {
+    const hr = await as('hr@example.test'), bad = x => hr.post(U + '/rows').send({ month: '2026-08', rows: [{ empNo: 'A1', ...x }] });
+    expect((await bad({ isLead: 'yes' })).body).toMatchObject({ error: 'bad_is_lead', empNo: 'A1' }); expect((await bad({ insMode: 'maybe' })).body.error).toBe('bad_ins_mode');
+    for (const insurance of [{ labor: -1 }, { selfPct: 7 }, { dep: 10 }, { days: 31 }, { health: 'x' }]) expect([JSON.stringify(insurance), (await bad({ insurance })).body.error]).toEqual([JSON.stringify(insurance), 'bad_insurance']);
+    expect((await bad({ isLead: false, insMode: 'ledger', insurance: { labor: 29500, days: '' } })).status).toBe(201);
+    const row = (await db.query("SELECT is_lead, ins_mode, insurance FROM pay_split_rows WHERE month='2026-08' AND emp_no='A1'")).rows[0];
+    expect(row).toMatchObject({ is_lead: false, ins_mode: 'ledger', insurance: { labor: 29500, health: 0, pension: 0, dep: 0, selfPct: 0, days: '' } });
   });
 });

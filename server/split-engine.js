@@ -6,6 +6,7 @@
  * 還沒確認：業績獎金的金額基準（目前用服務金額）、見習與新進是加項還是扣項（目前當加項，在規則設定裡可改）。
  */
 const svcCfg = require('./svc-config.json');
+const INS = require('./insurance-engine');
 
 /** 每月輸入的加扣項：代碼固定，加項或扣項由規則版本決定（可改） */
 const EXTRAS = [
@@ -20,25 +21,49 @@ const DEFAULT_CONFIG = { rates: svcCfg.rates, bonus: svcCfg.bonus, remote: { are
 /** 業績獎金依「拆帳薪資累積金額」（itemPay）的區間（11/25 會議確認，不是服務金額） */
 const bonusOf = (cfg, amt) => { for (const [lo, hi, b] of cfg.bonus) if (amt >= lo && amt <= hi) return b; return amt > 100000 ? cfg.bonus[cfg.bonus.length - 1][2] : 0; };
 
-/** inp：{ items: [{code, name, n, nh, amount}], billed, remoteCases, plan: 'A'|'B', extras: {k: 金額} } */
+/** 勞健退自動計算（個人負擔）：勞保依投保日數 ÷ 30（分項進位）、健保整月不按日數（待確認）、勞退自提依日數 ÷ 30；和營運入口拆帳制頁籤同一套。
+ *  I：{ labor, health, pension（級距金額）, dep, selfPct, days（空白＝整月） }；沒有任何級距回傳 null */
+function autoInsurance(month, I) {
+  if (!I || !(+I.labor || +I.health || +I.pension)) return null;
+  const dd = Math.min(Math.max(I.days === '' || I.days == null ? 30 : +I.days, 0), 30), f = dd / 30;
+  const c = INS.calc(month, { labor: +I.labor || 0, health: +I.health || 0, pension: +I.pension || 0, dep: +I.dep || 0, selfPct: +I.selfPct || 0 });
+  const a = { labor: INS.lab(month, +I.labor || 0, dd).ee, health: c.hel.ee, pension: Math.round(c.pen.ee * f) };
+  return { ...a, total: a.labor + a.health + a.pension, days: dd };
+}
+const INS_ITEMS = { labor: '勞保自付額', health: '健保自付額', pension: '勞退自提' };
+
+/** inp：{ month?, items: [{code, name, n, nh, amount}], billed, remoteCases, plan: 'A'|'B', extras: {k: 金額}, isLead?, insurance?, insMode?: 'auto'|'ledger' } */
 function pay(cfg, inp) {
   const byCode = new Map(cfg.rates.map(x => [x.code, x])), byName = new Map(cfg.rates.map(x => [x.name, x])), plan = inp.plan === 'B' ? 'B' : 'A';
-  const lines = []; let itemRaw = 0, unpaid = 0;
+  const lines = []; let itemRaw = 0, unpaid = 0, leadRaw = 0;
   for (const it of inp.items) {
     const r = byCode.get(it.code) || byName.get(String(it.name).replace('處理費', ''));
     if (!r) { unpaid += it.n; lines.push({ code: it.code, name: it.name, nWeekday: it.n - it.nh, nHoliday: it.nh, price: null, holidayPrice: null, amount: 0, unpaid: true }); continue; }
-    const wk = plan === 'B' ? r.B : r.A, hol = plan === 'B' ? r.hB : r.hA, amt = (it.n - it.nh) * wk + it.nh * hol;
+    const wk = plan === 'B' ? r.B : r.A, hol = plan === 'B' ? r.hB : r.hA, amt = (it.n - it.nh) * wk + it.nh * hol; leadRaw += it.n * (r.lead || 0);
     lines.push({ code: it.code, name: it.name, nWeekday: it.n - it.nh, nHoliday: it.nh, price: wk, holidayPrice: hol, amount: Math.round(amt * 100) / 100, unpaid: false }); itemRaw += amt;
   }
   const itemPay = Math.round(itemRaw), bonus = bonusOf(cfg, itemPay), remote = (inp.remoteCases || 0) * cfg.remote.allow;
-  const adds = [], deducts = [];
-  for (const e of cfg.extras) { const v = Math.round(+((inp.extras || {})[e.k]) || 0); if (!v) continue; (e.kind === 'add' ? adds : deducts).push({ k: e.k, item: e.label, amount: v }); }
+  const adds = [], deducts = [], ex = inp.extras || {};
+  /* 組長津貼：勾了組長，自己做的每一項加拆帳金額表「組長津貼」那欄的金額；同時不再算手動輸入的組長津貼（免得重複） */
+  const leadAvail = Math.round(leadRaw), lead = inp.isLead ? leadAvail : 0, leadManualSkipped = !!(inp.isLead && Math.round(+ex.lead) > 0);
+  /* 勞健退：預設照扣項清冊（依帳單金額）；選「自動」且有投保資料時改用自動計算，兩邊同時回傳供核對 */
+  const auto = autoInsurance(inp.month || '', inp.insurance), ledger = { labor: Math.round(+ex.labor) || 0, health: Math.round(+ex.health) || 0, pension: Math.round(+ex.pension) || 0 };
+  ledger.total = ledger.labor + ledger.health + ledger.pension;
+  const useAuto = inp.insMode === 'auto' && !!auto && !!inp.month;
+  const ins = { mode: useAuto ? 'auto' : 'ledger', auto, ledger, diff: auto ? auto.total - ledger.total : null, differs: !!auto && (auto.labor !== ledger.labor || auto.health !== ledger.health || auto.pension !== ledger.pension) };
+  for (const e of cfg.extras) {
+    if (e.k === 'lead' && inp.isLead) continue;
+    if (useAuto && INS_ITEMS[e.k]) continue;
+    const v = Math.round(+ex[e.k] || 0); if (!v) continue; (e.kind === 'add' ? adds : deducts).push({ k: e.k, item: e.label, amount: v });
+  }
+  if (lead > 0) adds.push({ k: 'lead', item: '組長津貼（依拆帳金額表）', amount: lead });
+  if (useAuto) for (const k of Object.keys(INS_ITEMS)) if (auto[k] > 0) deducts.push({ k, item: INS_ITEMS[k] + '（自動計算）', amount: auto[k] });
   const addSum = adds.reduce((a, x) => a + x.amount, 0), C = deducts.reduce((a, x) => a + x.amount, 0), A = itemPay + bonus + remote + addSum, net = A - C;
   const warn = [];
   if (unpaid > 0) warn.push({ code: 'unpaid_codes', zh: `有 ${unpaid} 筆服務的碼別不在給付表，沒有計薪`, crit: true });
   if (net < 0) warn.push({ code: 'negative_net', zh: '實發為負數', crit: true });
   if (!lines.length && !adds.length) warn.push({ code: 'no_service', zh: '這個月沒有服務紀錄，只有輸入的項目' });
-  return { plan, lines: lines.sort((a, b) => b.amount - a.amount), itemPay, billed: inp.billed || 0, bonus, remote, remoteCases: inp.remoteCases || 0, adds, deducts, A, B: 0, C, net, unpaid, warn };
+  return { plan, lines: lines.sort((a, b) => b.amount - a.amount), itemPay, billed: inp.billed || 0, bonus, remote, remoteCases: inp.remoteCases || 0, adds, deducts, A, B: 0, C, net, unpaid, warn, isLead: !!inp.isLead, leadAvail, lead, leadManualSkipped, ins };
 }
 
 /** 檢查並整理規則設定；回傳 { config } 或 { error } */
@@ -62,4 +87,4 @@ function validateConfig(c) {
   return { config: { rates, bonus, remote: { areas: DEFAULT_CONFIG.remote.areas, allow: +c.remote.allow }, extras } };
 }
 
-module.exports = { EXTRAS, DEFAULT_CONFIG, pay, bonusOf, validateConfig };
+module.exports = { EXTRAS, DEFAULT_CONFIG, pay, bonusOf, validateConfig, autoInsurance };
