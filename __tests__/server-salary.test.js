@@ -14,11 +14,18 @@ describe('engine', () => {
   });
   test('a month is split at the raise date by whole days', () => {
     const seg = E.segmentsForMonth(en, '2026-10');
-    expect(seg).toEqual([{ from: '2026-10-01', to: '2026-10-15', days: 15, base: 30000, allowance: 2000 }, { from: '2026-10-16', to: '2026-10-31', days: 16, base: 32500, allowance: 2500 }]);
+    expect(seg).toEqual([{ from: '2026-10-01', to: '2026-10-15', days: 15, base: 30000, allowance: 2000, other: 0 }, { from: '2026-10-16', to: '2026-10-31', days: 16, base: 32500, allowance: 2500, other: 0 }]);
     expect(E.segmentsForMonth(en, '2026-11')).toHaveLength(1);
-    expect(E.segmentsForMonth(en, '2024-12')).toEqual([{ from: '2024-12-01', to: '2024-12-31', days: 31, base: null, allowance: null }]);
+    expect(E.segmentsForMonth(en, '2024-12')).toEqual([{ from: '2024-12-01', to: '2024-12-31', days: 31, base: null, allowance: null, other: null }]);
     expect(E.segmentsForMonth(en, '2028-02')[0].days).toBe(29);                                              // 閏年
     expect(E.segmentsForMonth([{ id: 1, effectiveFrom: '2026-10-01', base: 1, allowance: 0 }], '2026-10')).toHaveLength(1);   // 月初生效：不分段
+  });
+  test('the other allowance counts in the total but not in the deduction / overtime base, and a change of it alone splits the month', () => {
+    const e = { id: 1, effectiveFrom: '2026-10-01', base: 30000, allowance: 3600, other: 1500 };
+    expect([E.total(e), E.deductionBase(e)]).toEqual([35100, 33600]);
+    expect([E.total({ base: 1, allowance: 2 }), E.deductionBase(null), E.total(null)]).toEqual([3, 0, 0]);                  // 舊資料沒有 other 欄也算得出來
+    const seg = E.segmentsForMonth([e, { id: 2, effectiveFrom: '2026-10-11', base: 30000, allowance: 3600, other: 2000 }], '2026-10');
+    expect(seg.map(x => [x.from, x.days, x.other])).toEqual([['2026-10-01', 10, 1500], ['2026-10-11', 21, 2000]]);
   });
   test('dates must be real calendar dates', () => { expect(['2026-02-29', '2026-13-01', '2026-1-1', 'x', ''].map(E.isValidDate)).toEqual([false, false, false, false, false]); expect(E.isValidDate('2028-02-29')).toBe(true); });
 });
@@ -118,5 +125,28 @@ describe('template import', () => {
     expect((await hr.get(U + '/history/J020001')).body.entries.some(e => e.effectiveFrom === '2027-01-01')).toBe(false);   // 沒有任何一列被寫入
     expect((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE action IN ('pay_salary_add','pay_salary_import','pay_salary_list','pay_salary_history')")).rows[0].n).toBeGreaterThanOrEqual(5);
     const audit = (await db.query("SELECT detail FROM audit_log WHERE action='pay_salary_add' LIMIT 1")).rows[0].detail; expect(JSON.stringify(audit)).not.toMatch(/32000|30000/);   // 稽核紀錄不記金額
+  });
+});
+
+describe('other allowance', () => {
+  test('is stored, counted in the total, shown in list / history / segments, defaults to 0 and is validated', async () => {
+    const hr = await as('hr@example.test');
+    expect((await hr.post(U + '/entries').send({ empNo: 'J020002', kind: 'hire', effectiveFrom: '2025-06-01', baseSalary: 30000, professionalAllowance: 3600, otherAllowance: 1500, reason: '到職定薪' })).status).toBe(201);
+    expect((await hr.post(U + '/entries').send({ empNo: 'J020002', kind: 'raise', effectiveFrom: '2026-11-01', baseSalary: 30000, professionalAllowance: 3600, otherAllowance: 'x', reason: '測試' })).body.error).toBe('bad_amount');
+    expect((await hr.post(U + '/entries').send({ empNo: 'J020002', kind: 'raise', effectiveFrom: '2026-11-01', baseSalary: 30000, professionalAllowance: 3600, otherAllowance: -1, reason: '測試' })).body.error).toBe('bad_amount');
+    const row = (await hr.get(U + '/?asOf=2026-01-01')).body.people.find(p => p.empNo === 'J020002'); expect(row).toMatchObject({ base: 30000, allowance: 3600, other: 1500, total: 35100 });
+    const h = (await hr.get(U + '/history/J020002')).body; expect(h.entries.find(e => e.effectiveFrom === '2025-06-01')).toMatchObject({ other: 1500, total: 35100 }); expect(h.current).toMatchObject({ other: 1500 });
+    expect((await hr.post(U + '/entries').send({ empNo: 'J020002', kind: 'raise', effectiveFrom: '2026-11-01', baseSalary: 30000, professionalAllowance: 3600, reason: '沒填其他加給' })).status).toBe(201);   // 沒填＝0
+    const seg = (await hr.get(U + '/segments/J020002?month=2026-11')).body.segments; expect(seg).toHaveLength(1); expect(seg[0]).toMatchObject({ other: 0 });
+    const seg10 = (await hr.get(U + '/segments/J020002?month=2026-10')).body.segments; expect(seg10[0]).toMatchObject({ other: 1500 });
+  });
+  test('an import with the other-allowance column writes it; a row that only differs in it is not skipped', async () => {
+    const hr = await as('hr@example.test'), row = o => ({ empNo: 'J020004', effectiveFrom: '2027-05-01', baseSalary: 34000, professionalAllowance: 1000, ...o });
+    expect((await hr.post(U + '/import').send({ rows: [row({ otherAllowance: 800 })], reason: '年度調薪' })).body).toMatchObject({ added: 1, unchanged: 0 });
+    expect((await hr.post(U + '/import').send({ rows: [row({ otherAllowance: 800 })], reason: '重複' })).body).toMatchObject({ added: 0, unchanged: 1 });
+    expect((await hr.post(U + '/import').send({ rows: [row({ otherAllowance: 900 })], reason: '只改其他加給' })).body).toMatchObject({ added: 1, unchanged: 0 });
+    expect((await hr.post(U + '/import').send({ rows: [row({ otherAllowance: 'x' })], reason: '壞資料' })).body.error).toBe('bad_amount');
+    const h = (await hr.get(U + '/history/J020004')).body.entries.filter(e => e.effectiveFrom === '2027-05-01'); expect(h.map(e => e.other)).toEqual([800, 900]); expect(h[1].total).toBe(35900);
+    expect((await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='pay_salary_entries' AND column_name='other_allowance'")).rows).toHaveLength(1);
   });
 });

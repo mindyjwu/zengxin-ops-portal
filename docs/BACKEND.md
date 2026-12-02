@@ -92,5 +92,5 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 
 ## 月薪制薪資資料（/api/pay/salary）
 - 權限同其他薪資功能（看＝薪資權限＋`pay.run` 不是「不可」；改＝該頁可編輯，目前只有人資）。
-- `GET /?asOf=` 某天適用的底薪與專業加給（含未登錄的人與提醒）；`GET /history/:empNo`；`GET /segments/:empNo?month=` 月內分段（按天數）；`POST /entries {empNo, kind: hire|raise|correction, effectiveFrom, baseSalary, professionalAllowance, reason, correctsId?}`；`POST /import {rows, reason}` 整份一起成功。
+- `GET /?asOf=` 某天適用的底薪、專業加給與其他加給（含未登錄的人與提醒；合計＝三欄相加）；`GET /history/:empNo`；`GET /segments/:empNo?month=` 月內分段（按天數）；`POST /entries {empNo, kind: hire|raise|correction, effectiveFrom, baseSalary, professionalAllowance, otherAllowance（不填＝0）, reason, correctsId?}`；`POST /import {rows, reason}` 整份一起成功（每列可帶 `otherAllowance`）。其他加給不計入扣薪與加班的基準（基準＝底薪＋專業加給，見 `salary-engine` 的 `deductionBase`）。資料表欄位 `other_allowance` 由 migration 012 新增，既有紀錄補 0。
 - 引擎在 `server/salary-engine.js`（純函式）；資料表 `010_salary.sql`，觸發器擋修改與刪除。網頁：`#/salary`、`#/salary/import`。
