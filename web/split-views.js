@@ -64,11 +64,32 @@ window.ZXViews.split = async (ctx, tab) => {
     commit.addEventListener('click', async () => { commit.disabled = true;
       if (pending) { const r = await post(`${P}/rows`, { month, mode: mode.value, rows: pending }); note(r.ok ? `已匯入 ${r.data.people} 人（${month}）。` : errText(r.data) + (r.data && r.data.empNo ? ` 工號：${r.data.empNo}` : ''), r.ok ? 'ok' : 'bad'); if (r.ok) { pending = null; preview.textContent = ''; } else commit.disabled = false; }
       else if (pendingDed) { const r = await put(`${P}/deductions`, { month, rows: pendingDed }); note(r.ok ? `代扣已更新 ${r.data.updated} 人。` + (r.data.missing.length ? `名冊裡與仁寶都找不到這些工號：${r.data.missing.slice(0, 8).join('、')}` : '') : errText(r.data), r.ok ? (r.data.missing.length ? 'warn' : 'ok') : 'bad'); if (r.ok) { pendingDed = null; preview.textContent = ''; } else commit.disabled = false; } });
+    /* 讀仁寶活頁簿裡的其他資料：AA 碼拆帳明細、交通津貼、其他加項、其他扣項、投保資料（只在瀏覽器讀、只送彙總），對到這個月有薪資的人，取代那幾項 */
+    let wbRows = null; const wb = h('input', { id: 'splitWb', type: 'file', accept: '.xlsx,.xlsm' }), wbPrev = h('div'), wbCommit = h('button', { id: 'splitWbCommit', disabled: true }, '確認匯入這些資料');
+    wb.addEventListener('change', guard(async () => {
+      wbRows = null; wbCommit.disabled = true; wbPrev.textContent = '';
+      const sheets = await SP.xlsxRead(await wb.files[0].arrayBuffer(), null, true), X = SP.extrasFromSheets(sheets);
+      if (!X) return note('活頁簿裡找不到「員工AA碼拆帳明細」「交通津貼」「其他加項」「其他扣項」「投保資料」任何一張工作表。', 'bad');
+      const rr = await api(`${P}/results?month=${month}`);
+      if (!rr.ok) return note(rr.status === 404 ? `${month} 還沒有仁寶資料：先到「仁寶」頁匯入仁寶檔，這裡才知道這個月有哪些人。` : errText(rr.data), 'bad');
+      if (rr.data.status === 'published') return note(`${month} 已發布並鎖定，要改請先到「本月結果」退回。`, 'bad');
+      const out = SP.extrasToRows(X, month, rr.data.people), kind = Object.fromEntries(extras.map(e => [e.k, e.kind])), sumK = (ex, k) => Object.entries(ex).filter(([x]) => kind[x] === k).reduce((a, [, v]) => a + v, 0);
+      const read = [X.aa && `服務獎勵金 ${X.aa.rows} 列`, X.trip && `交通津貼 ${X.trip.rows} 列`, X.adds && `其他加項 ${X.adds.rows.length} 筆`, X.deds && `其他扣項 ${X.deds.rows.length} 筆`, X.ins && `投保資料 ${X.ins.rows} 人`].filter(Boolean);
+      wbRows = out.rows; wbCommit.disabled = !out.rows.length;
+      wbPrev.append(h('p', {}, `讀到：${read.join('、') || '（沒有可用的資料）'}，對到 ${month} 的 ${out.rows.length} 人。有讀到的工作表會取代那幾項；沒讀到的項目、方案、組長與扣款方式照原樣。`),
+        ...X.problems.map(t => h('div', { class: 'msg warn' }, t)), ...out.notes.map(t => h('div', { class: 'msg warn' }, t)),
+        out.unmatched.length ? h('div', { class: 'msg warn' }, `這些姓名對不到 ${month} 的居服員，沒有讀進來：${out.unmatched.slice(0, 10).join('、')}${out.unmatched.length > 10 ? '…' : ''}`) : '',
+        h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ...['員編', '姓名', 'AA 碼獎勵金', '交通津貼', '加項合計', '扣項合計（含勞健退）', '投保資料'].map(t => h('th', {}, t)))),
+          h('tbody', {}, ...out.rows.slice(0, 60).map(r => h('tr', {}, h('td', { class: 'mono' }, r.empNo), h('td', {}, r.name), h('td', { class: 'num' }, money(r.extras.aaReward || 0)), h('td', { class: 'num' }, money((r.extras.transport10 || 0) + (r.extras.transport20 || 0))), h('td', { class: 'num' }, money(sumK(r.extras, 'add'))), h('td', { class: 'num' }, money(sumK(r.extras, 'deduct'))), h('td', {}, r.insurance ? '有' : '—')))))));
+    }));
+    wbCommit.addEventListener('click', async () => { wbCommit.disabled = true; const r = await post(`${P}/rows`, { month, mode: 'upsert', rows: wbRows });
+      note(r.ok ? `已匯入 ${r.data.people} 人（${month}）。` : errText(r.data) + (r.data && r.data.empNo ? ` 工號：${r.data.empNo}` : ''), r.ok ? 'ok' : 'bad'); if (r.ok) { wbPrev.textContent = ''; wbRows = null; } else wbCommit.disabled = false; });
     const tpl = h('button', { id: 'splitTpl', onclick: () => { const cols = SP.splitCols(extras); download('拆帳制匯入範本.csv', csv([cols.map(c => c[1]), cols.map(([k]) => k === 'empNo' ? 'J020022' : k === 'name' ? '示範（虛構）' : k === 'plan' ? '' : 0)])); } }, '下載範本（CSV）');
     view.append(h('section', { class: 'card' }, h('h2', {}, '匯入拆帳制每月輸入'),
       h('p', { class: 'muted' }, '服務次數與金額來自「仁寶」頁匯入的資料，這裡只輸入方案（A 一般居服員、B 日照司機；空白＝依身分）與各項加項、扣項（交通津貼、AA 碼獎勵金、介紹費、開案費、組長津貼、強制執行、責任險等）。代扣表（勞保、健保、勞退自提、其他）可另外匯入。哪些項目是加項、哪些是扣項，看「規則」頁。'),
-      h('div', { class: 'row' }, h('div', {}, h('label', { for: 'imonth' }, '月份'), monthInput('imonth', month, async v => { if (/^\d{4}-\d{2}$/.test(v)) { month = v; await load(); } })), h('div', {}, h('label', { for: 'splitMode' }, '匯入方式'), mode)),
-      h('div', { class: 'btnrow' }, tpl), h('label', { for: 'splitFile' }, '範本（Excel／CSV）'), f1, h('label', { for: 'splitDed' }, '代扣表（Excel／CSV）'), f2, box, preview, h('div', { class: 'btnrow' }, commit)));
+      h('div', { class: 'row' }, h('div', {}, h('label', { for: 'imonth' }, '月份'), monthInput('imonth', month, async v => { if (/^\d{4}-\d{2}$/.test(v)) { month = v; wbRows = null; wbCommit.disabled = true; wbPrev.textContent = ''; await load(); } })), h('div', {}, h('label', { for: 'splitMode' }, '匯入方式'), mode)),
+      h('div', { class: 'btnrow' }, tpl), h('label', { for: 'splitFile' }, '範本（Excel／CSV）'), f1, h('label', { for: 'splitDed' }, '代扣表（Excel／CSV）'), f2, box, preview, h('div', { class: 'btnrow' }, commit)),
+      h('section', { class: 'card' }, h('h2', {}, '讀仁寶活頁簿裡的其他資料'), h('p', { class: 'muted' }, '同一份仁寶薪資活頁簿裡的「員工AA碼拆帳明細」「交通津貼」「其他加項」「其他扣項」「投保資料」會在你的瀏覽器裡讀，只留姓名、月份、項目與金額（不送身分證字號、個案姓名與備註）。上面選的月份就是要寫入的月份；交通津貼表沒有月份，會當成這個月。勞保、健保、勞退的扣項會進「扣項清冊」；有投保資料的人可以另外選「自動計算」。'), h('label', { for: 'splitWb' }, '仁寶活頁簿（Excel）'), wb, wbPrev, h('div', { class: 'btnrow' }, wbCommit)));
   }
 
   async function rules() {

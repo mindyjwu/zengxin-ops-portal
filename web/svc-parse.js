@@ -191,4 +191,97 @@ function salaryFromFlat(rows){
     out.push({ empNo: id, effectiveFrom: iso(x[c.date]), baseSalary: x[c.base] == null || String(x[c.base]).trim() === '' ? '' : OX_NUM(x[c.base]), professionalAllowance: c.allow >= 0 && String(x[c.allow] == null ? '' : x[c.allow]).trim() !== '' ? OX_NUM(x[c.allow]) : 0, otherAllowance: c.other >= 0 && String(x[c.other] == null ? '' : x[c.other]).trim() !== '' ? OX_NUM(x[c.other]) : 0 }); }
   return { rows: out };
 }
-window.SvcParse = { SALARY_COLS, salaryFromFlat,  splitCols, splitFromFlat,  xlsxRead, csvRead, svcAggregate, toPayload, oxBlank, oxCols, oxFromFlat, oxFromSlips, oxDeductions };
+/* ---- 仁寶活頁簿裡的其他資料（11/25 會議後，營運入口在瀏覽器讀，這裡是同一套讀法）：AA 碼拆帳明細、交通津貼、其他加項、其他扣項、投保資料。
+   只留彙總（姓名、月份、項目、金額；不留身分證字號、個案姓名、備註）。讀法與營運入口的 svcExtrasAggregate 一致。 ---- */
+const normName = x => String(x == null ? '' : x).replace(/[\s　]/g, '');
+function rocMonth(v){
+  const t = String(v == null ? '' : v).trim(); let m = t.match(/^(\d{2,3})\s*年\s*(\d{1,2})\s*月/);
+  if (m) return (+m[1] + 1911) + '-' + String(+m[2]).padStart(2, '0');
+  m = t.match(/^(\d{4})\s*[-\/.年]\s*(\d{1,2})/); if (m) return m[1] + '-' + String(+m[2]).padStart(2, '0');
+  m = t.match(/^(\d{2,3})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*\d{1,2}/); if (m && +m[1] < 200) return (+m[1] + 1911) + '-' + String(+m[2]).padStart(2, '0');
+  if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + +t * 864e5).toISOString().slice(0, 7);
+  return '';
+}
+function headFind(rows, spec){
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const r = rows[i] || [], col = {}; let ok = true;
+    for (const k in spec) { const j = r.findIndex(c => c != null && spec[k].test(String(c).replace(/\s+/g, ''))); if (j < 0) { ok = false; break; } col[k] = j; }
+    if (ok) return { hi: i, col };
+  }
+  return null;
+}
+function extrasFromSheets(sheets){
+  const X = { aa: null, trip: null, adds: null, deds: null, ins: null, problems: [] };
+  const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/[,\s]/g, '')); return isFinite(x) ? x : 0; };
+  const sh = re => sheets.find(x => re.test(x.name));
+  const aaS = sh(/AA碼拆帳明細/);
+  if (aaS) {
+    const h = headFind(aaS.rows, { name: /^姓名$/, amt: /^分配金額$/, date: /^服務日期$/ });
+    if (!h) X.problems.push('「員工AA碼拆帳明細」找不到「姓名」「分配金額」「服務日期」欄，沒有讀。');
+    else { const by = {}; let rows = 0, skipped = 0;
+      for (let i = h.hi + 1; i < aaS.rows.length; i++) { const r = aaS.rows[i]; if (!r || !r.some(c => c != null && c !== '')) continue;
+        const k = normName(r[h.col.name]), mo = rocMonth(r[h.col.date]); if (!k || !mo) { skipped++; continue; }
+        const o = ((by[mo] = by[mo] || {})[k] = by[mo][k] || { name: String(r[h.col.name]).trim(), amt: 0, n: 0 }); o.amt += num(r[h.col.amt]); o.n++; rows++; }
+      X.aa = { by, rows, skipped }; }
+  }
+  const trS = sh(/^交通津貼/);
+  if (trS) {
+    const h = headFind(trS.rows, { who: /^居服員姓名$/, type: /^交通津貼$/, amt: /^金額$/ });
+    if (!h) X.problems.push('「交通津貼」找不到「居服員姓名」「交通津貼」「金額」欄，沒有讀。');
+    else { const by = {}; let rows = 0;
+      for (let i = h.hi + 1; i < trS.rows.length; i++) { const r = trS.rows[i]; if (!r) continue; const k = normName(r[h.col.who]); if (!k) continue;
+        const t = String(r[h.col.type] || ''), kind = /20/.test(t) ? 'k20' : /10/.test(t) ? 'k10' : /偏/.test(t) ? 'rural' : 'other', a = num(r[h.col.amt]);
+        const o = by[k] = by[k] || { name: String(r[h.col.who]).trim(), amt: 0, k10: 0, k20: 0, rural: 0, other: 0 }; o.amt += a; o[kind] += a; rows++; }
+      X.trip = { by, rows }; }   // 這張表沒有月份：套用到畫面上選的月份
+  }
+  const lst = (re, kind, label) => {
+    const S = sh(re); if (!S) return null;
+    const h = headFind(S.rows, { name: /^員工$/, mo: /^計薪月份$/, item: kind === 'add' ? /^發放項目$/ : /^扣除項目$/, amt: kind === 'add' ? /^發放金額$/ : /^扣除金額$/ });
+    if (!h) { X.problems.push('「' + label + '」找不到「員工」「計薪月份」「項目」「金額」欄，沒有讀。'); return null; }
+    const rows = []; let skipped = 0;
+    for (let i = h.hi + 1; i < S.rows.length; i++) { const r = S.rows[i]; if (!r || !r.some(c => c != null && c !== '')) continue;
+      const nm = normName(r[h.col.name]), mo = rocMonth(r[h.col.mo]), a = num(r[h.col.amt]); if (!nm || !mo || !(a > 0)) { skipped++; continue; }
+      rows.push({ name: String(r[h.col.name]).trim(), nm, mo, item: String(r[h.col.item] || '').trim().slice(0, 40), amt: a }); }
+    return { rows, skipped };
+  };
+  X.adds = lst(/其他加項/, 'add', '其他加項'); X.deds = lst(/其他扣項/, 'ded', '其他扣項');
+  const insS = sh(/投保資料/);
+  if (insS) {
+    const h = headFind(insS.rows, { name: /^(姓名|居服員|員工)$/ });
+    if (!h) X.problems.push('「投保資料」找不到「姓名」欄，沒有讀。');
+    else { const hr = insS.rows[h.hi] || [], col = re => hr.findIndex(c => c != null && re.test(String(c).replace(/\s+/g, '')));
+      const C = { labor: col(/勞保.*(投保|薪資)/), health: col(/健保.*(投保|金額)/), dep: col(/眷屬/), pension: col(/勞退.*(提繳|工資|投保)/), self: col(/自提/), days: col(/投保日數|日數/) };
+      const by = {}; let rows = 0;
+      for (let i = h.hi + 1; i < insS.rows.length; i++) { const r = insS.rows[i]; if (!r) continue; const k = normName(r[h.col.name]); if (!k) continue; const g = j => j >= 0 ? num(r[j]) : 0;
+        by[k] = { name: String(r[h.col.name]).trim(), labor: g(C.labor), health: g(C.health), dep: g(C.dep), pension: g(C.pension), selfPct: g(C.self), days: C.days >= 0 && String(r[C.days] || '').trim() !== '' ? g(C.days) : '' }; rows++; }
+      X.ins = { by, rows }; }
+  }
+  return (X.aa || X.trip || X.adds || X.deds || X.ins || X.problems.length) ? X : null;
+}
+/* 把讀到的資料對到「這個月有薪資的人」（用姓名去掉空白對仁寶居服員姓名），轉成 POST /rows 的列。
+   people：結果裡的每個人 { empNo, name, workers, extras, plan, isLead, insMode, insurance }。
+   有讀到的工作表才會取代那幾項（AA→AA 碼獎勵金；交通→10 公里與 20 公里；加項→介紹費、開案費、見習、新進、組長津貼、其他加項；扣項→強制執行、責任險、其他代扣與勞保、健保、勞退）；沒讀到的項目與方案、組長、扣款方式照原樣。
+   交通津貼表裡「偏鄉」或其他類別的金額放進「其他加項」並提醒（偏鄉津貼另有每案每月 600，可能重複，待確認）。 */
+const ADD_KEYS = { lead: /組長津貼/, intro: /介紹/, open: /開案/, trainee: /見習/, newhire: /新進/ };
+const DED_KEYS = { labor: /勞保/, health: /健保/, pension: /勞退/, enforce: /強制執行|執行/, liability: /責任險/ };
+const kindOf = (map, item, dflt) => { for (const k in map) if (map[k].test(item)) return k; return dflt; };
+function extrasToRows(X, month, people){
+  const byName = new Map(); people.forEach(p => [p.name, ...(p.workers || [])].forEach(n => { if (n) byName.set(normName(n), p); }));
+  const out = new Map(), unmatched = new Set(), notes = [];
+  const sel = (k, n) => { const p = byName.get(k); if (!p) { unmatched.add(n); return null; } if (!out.has(p.empNo)) out.set(p.empNo, { p, set: {}, ins: null }); return out.get(p.empNo); };
+  const reset = keys => people.forEach(p => { if (!out.has(p.empNo)) out.set(p.empNo, { p, set: {}, ins: null }); keys.forEach(k => { out.get(p.empNo).set[k] = 0; }); });
+  if (!X) return { rows: [], unmatched: [], notes, empty: true };
+  const add = (o, k, v) => { o.set[k] = (o.set[k] || 0) + Math.round(v); };
+  if (X.aa) { reset(['aaReward']); const m = X.aa.by[month] || {}; Object.values(m).forEach(v => { const o = sel(normName(v.name), v.name); if (o) add(o, 'aaReward', v.amt); }); if (!Object.keys(m).length) notes.push('AA 碼明細裡沒有 ' + month + ' 的資料，AA 碼獎勵金當成 0。'); }
+  if (X.trip) { reset(['transport10', 'transport20']); let odd = 0;
+    Object.values(X.trip.by).forEach(v => { const o = sel(normName(v.name), v.name); if (!o) return; add(o, 'transport10', v.k10); add(o, 'transport20', v.k20); odd += v.rural + v.other; });
+    notes.push('交通津貼表沒有月份，已當成 ' + month + ' 的資料。'); if (odd) notes.push('交通津貼表裡「偏鄉」或其他類別共 ' + Math.round(odd) + ' 元，放進其他加項；偏鄉津貼另有每案每月 600，可能重複，請確認。'); }
+  if (X.adds || X.trip) { reset(['otherAdd']); if (X.trip) Object.values(X.trip.by).forEach(v => { const o = sel(normName(v.name), v.name); if (o) add(o, 'otherAdd', v.rural + v.other); }); }
+  if (X.adds) { reset(Object.keys(ADD_KEYS)); X.adds.rows.filter(r => r.mo === month).forEach(r => { const o = sel(r.nm, r.name); if (o) add(o, kindOf(ADD_KEYS, r.item, 'otherAdd'), r.amt); }); }
+  if (X.deds) { reset([...Object.keys(DED_KEYS), 'otherDed']); X.deds.rows.filter(r => r.mo === month).forEach(r => { const o = sel(r.nm, r.name); if (o) add(o, kindOf(DED_KEYS, r.item, 'otherDed'), r.amt); }); }
+  if (X.ins) Object.values(X.ins.by).forEach(v => { const o = sel(normName(v.name), v.name); if (o) o.ins = { labor: v.labor, health: v.health, pension: v.pension, dep: v.dep, selfPct: v.selfPct, days: v.days }; });
+  const rows = [...out.values()].map(({ p, set, ins }) => { const extras = { ...(p.extras || {}) }; for (const k in set) { if (set[k]) extras[k] = set[k]; else delete extras[k]; }
+    return { empNo: p.empNo, name: p.name || '', plan: p.plan || null, isLead: !!p.isLead, insMode: p.insMode || null, insurance: ins || p.insurance || null, extras }; });
+  return { rows, unmatched: [...unmatched], notes, empty: false };
+}
+window.SvcParse = { extrasFromSheets, extrasToRows, normName, rocMonth, SALARY_COLS, salaryFromFlat,  splitCols, splitFromFlat,  xlsxRead, csvRead, svcAggregate, toPayload, oxBlank, oxCols, oxFromFlat, oxFromSlips, oxDeductions };

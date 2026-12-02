@@ -22,6 +22,25 @@ async function login(browser, email) {
   return { ctx, page };
 }
 
+
+/** 測試用：做一個最小的 .xlsx（不壓縮、字串用 inlineStr），多張工作表。 */
+function makeXlsx(sheets) {
+  const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;'), col = i => String.fromCharCode(65 + i);
+  const sheetXml = rows => '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => `<c r="${col(ci)}${ri + 1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('') + '</row>').join('') + '</sheetData></worksheet>';
+  const files = { '[Content_Types].xml': '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+    'xl/workbook.xml': '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + '</Relationships>' };
+  sheets.forEach((s, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(s.rows); });
+  const parts = [], central = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nb = Buffer.from(name), data = Buffer.from(text), lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nb.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(off, 42);
+    parts.push(lh, nb, data); central.push(ch, nb); off += 30 + nb.length + data.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+
 test.describe('connected web app', () => {
   test('a person who is not an employee is refused with a clear message', async ({ browser }) => {
     const ctx = await browser.newContext(), page = await ctx.newPage();
@@ -270,6 +289,37 @@ test.describe('connected web app', () => {
     expect(errs).toEqual([]);
     await hr.ctx.close(); await emp.ctx.close();
   });
+  test('拆帳制: 讀仁寶活頁簿的 AA 碼、交通津貼、其他加扣項與投保資料，對到人、取代那幾項、算出實發與勞健退核對', async ({ browser }) => {
+    const head = '案號,服務項目代碼,服務項目類別,項目服務次數,居服員姓名,服務日期,服務時間長度(分),項目單價,加班類型,居住(區),服務單位,服務狀態';
+    const L = (day, type) => `C-${day},BA07,協助沐浴及洗頭,1,示範員工甲,${day},60,325,${type},竹北市,機構一,已簽退`;
+    const mgr = await login(browser, 'manager@example.test');
+    await mgr.page.goto(BASE + '/app.html#/svc/import');
+    await mgr.page.setInputFiles('#svcFile', { name: 'svc.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + [head, L('2032-10-06', '正常班'), L('2032-10-11', '國定假日')].join('\n'), 'utf8') });
+    await mgr.page.click('#svcCommit'); await expect(mgr.page.locator('.msg.ok')).toContainText('2032-10'); await mgr.ctx.close();
+    const book = makeXlsx([{ name: '服務紀錄總表', rows: [['x']] },
+      { name: '員工AA碼拆帳明細', rows: [['姓名', '分配金額', '服務日期'], ['示範 員工甲', '1,200', '121年10月05日'], ['外部人員', '99', '121年10月05日'], ['示範員工甲', '9999', '121年09月05日']] },
+      { name: '交通津貼', rows: [['居服員姓名', '交通津貼', '金額'], ['示範員工甲', '10公里', '60']] },
+      { name: '其他加項', rows: [['員工', '計薪月份', '發放項目', '發放金額'], ['示範員工甲', '121年10月', '介紹費', '1000'], ['示範員工甲', '121年10月', '組長津貼', '800']] },
+      { name: '其他扣項', rows: [['員工', '計薪月份', '扣除項目', '扣除金額'], ['示範員工甲', '121年10月', '勞保自付額', '700'], ['示範員工甲', '121年10月', '健保自付額', '900'], ['示範員工甲', '121年10月', '責任險', '60']] },
+      { name: '投保資料', rows: [['姓名', '勞保投保薪資', '健保投保金額', '眷屬口數', '勞退提繳工資', '自提%', '投保日數'], ['示範員工甲', '30300', '30300', '1', '30300', '3', '15']] }]);
+    const errs = [], hr = await login(browser, 'hr@example.test');
+    hr.page.on('pageerror', e => errs.push(e.message));
+    hr.page.on('console', m => { if (m.type() === 'error' && /Content Security Policy/.test(m.text())) errs.push(m.text()); });
+    await hr.page.goto(BASE + '/app.html#/split/import'); await hr.page.fill('#imonth', '2032-10'); await hr.page.locator('#imonth').dispatchEvent('change');
+    await hr.page.setInputFiles('#splitWb', { name: 'payroll.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: book });
+    await expect(hr.page.locator('main')).toContainText('對到 2032-10 的 1 人');
+    await expect(hr.page.locator('main')).toContainText('外部人員');                                            // 對不到的姓名要列出來
+    await expect(hr.page.locator('main')).toContainText('交通津貼表沒有月份');
+    const prow = hr.page.locator('tbody tr', { hasText: 'J020003' }); await expect(prow).toContainText('NT$1,200'); await expect(prow).toContainText('NT$1,660');   // AA 碼 1,200（九月的 9,999 不算）；扣項 700＋900＋60
+    await hr.page.click('#splitWbCommit'); await expect(hr.page.locator('.msg.ok')).toContainText('已匯入 1 人');
+    const res = await (await hr.page.request.get(BASE + '/api/pay/split/results?month=2032-10')).json(), p = res.people.find(x => x.empNo === 'J020003');
+    expect(p.extras).toMatchObject({ aaReward: 1200, transport10: 60, intro: 1000, lead: 800, labor: 700, health: 900, liability: 60 });
+    expect(p.result.itemPay).toBe(163 + 195);
+    expect(p.result.A).toBe(358 + 1200 + 60 + 1000 + 800); expect(p.result.C).toBe(700 + 900 + 60); expect(p.result.net).toBe(358 + 3060 - 1660);   // 拆帳薪資＋加項－扣項
+    expect(p.insurance).toMatchObject({ labor: 30300, days: 15 }); expect(p.result.ins).toMatchObject({ mode: 'ledger', ledger: { total: 1600 }, auto: { total: 1789 }, differs: true });   // 預設照清冊；自動金額並列供核對（2032 年用 116 年起的費率：勞保 364＋30、健保 940、勞退 455）
+    expect(errs).toEqual([]); await hr.ctx.close();
+  });
+
   test('拆帳制: 仁寶資料算出拆帳薪資，指定員編、匯入加扣項、發布後員工看到服務項目明細', async ({ browser }) => {
     const head = '案號,服務項目代碼,服務項目類別,項目服務次數,居服員姓名,服務日期,服務時間長度(分),項目單價,加班類型,居住(區),服務單位,服務狀態';
     const L = (who, day, min, type, code, name, n) => `C-${who}-${day},${code},${name},${n},${who},${day},${min},325,${type},竹北市,機構一,已簽退`;

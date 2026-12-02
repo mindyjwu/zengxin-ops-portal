@@ -98,6 +98,11 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 - 引擎在 `server/insurance-engine.js`（純函式，規則寫在檔頭）；分級表與費率在 `server/insurance-config.json`，**必須和網站的 `INS_TABLES`、`INS_RATES` 一致**（`__tests__/server-insurance.test.js` 比對；`__tests__/portal.e2e.test.js` 另用 200 多組案例比對網站與引擎的每一個數字）。人資在網站上傳的新分級表目前只存在網站，還沒存進後端——要上線前要補「版本存資料庫」。
 - 還沒做：每位員工的月保費（要等後端算薪接上員工資料與投保資料）、薪資單的勞健保代扣。
 
+## 拆帳制：讀仁寶活頁簿的其他資料（後台網頁「拆帳制 › 匯入」）
+- 在瀏覽器讀同一份仁寶薪資活頁簿的「員工AA碼拆帳明細」「交通津貼」「其他加項」「其他扣項」「投保資料」（`web/svc-parse.js` 的 `extrasFromSheets`，讀法和營運入口一致），只留姓名、月份、項目、金額，不送身分證字號、個案姓名、備註；對到這個月有薪資的人（姓名去空白對仁寶居服員姓名）後，用既有的 `POST /rows`（upsert）寫入，**後端 API 沒有新增**。
+- 對應：AA 碼分配金額→`aaReward`；交通津貼「10 公里」「20 公里以上」→`transport10`、`transport20`，「偏鄉」與其他類別→`otherAdd`（並提醒可能和偏鄉津貼重複）；其他加項依項目名稱→`intro`、`open`、`trainee`、`newhire`、`lead`、其餘`otherAdd`；其他扣項→`labor`、`health`、`pension`、`enforce`、`liability`、其餘`otherDed`；投保資料→每人的 `insurance`。
+- 有讀到的工作表會**取代**那幾項（這個月沒出現的人歸零），沒讀到的項目與方案、組長、扣款方式照原樣；交通津貼表沒有月份，套用畫面上選的月份；已發布鎖定的月份不能寫；對不到的姓名只列出、不寫入。
+
 ## 月薪制薪資資料（/api/pay/salary）
 - 權限同其他薪資功能（看＝薪資權限＋`pay.run` 不是「不可」；改＝該頁可編輯，目前只有人資）。
 - `GET /?asOf=` 某天適用的底薪、專業加給與其他加給（含未登錄的人與提醒；合計＝三欄相加）；`GET /history/:empNo`；`GET /segments/:empNo?month=` 月內分段（按天數）；`POST /entries {empNo, kind: hire|raise|correction, effectiveFrom, baseSalary, professionalAllowance, otherAllowance（不填＝0）, reason, correctsId?}`；`POST /import {rows, reason}` 整份一起成功（每列可帶 `otherAllowance`）。其他加給不計入扣薪與加班的基準（基準＝底薪＋專業加給，見 `salary-engine` 的 `deductionBase`）。資料表欄位 `other_allowance` 由 migration 012 新增，既有紀錄補 0。
