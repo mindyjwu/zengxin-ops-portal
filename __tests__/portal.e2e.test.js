@@ -668,6 +668,29 @@ test.describe('My Hours', () => {
 });
 
 /* ================================================================ */
+test.describe('Insurance: the website and the backend engine give the same figures', () => {
+  test('insCalc, insLab, insToolDays and insToolCalc equal server/insurance-engine over a grid of cases', async ({ page }) => {
+    const E = require('../server/insurance-engine');
+    await openPortal(page);
+    const months = ['2026-02', '2026-10', '2027-02'], grades = [11100, 29500, 30300, 36300, 45800, 99999], deps = [0, 1, 3], selfs = [0, 3, 6];
+    const cases = []; for (const m of months) for (const g of grades) for (const d of deps) for (const sp of selfs) cases.push({ m, g, d, sp });
+    const front = await page.evaluate(cs => { state.insOcc = { O1: { industry: 0.002, commute: 0.0005 } };
+      return cs.map(c => { const r = insCalc(c.m, { labor: c.g, health: c.g, pension: c.g, dep: c.d, selfPct: c.sp, unitId: 'O1' }); return { lab: [r.lab.ee, r.lab.er], hel: [r.hel.ee, r.hel.er, r.hel.dep], pen: [r.pen.ee, r.pen.er], occ: [r.occ.base, r.occ.er], ee: r.ee, er: r.er }; }); }, cases);
+    cases.forEach((c, i) => { const r = E.calc(c.m, { labor: c.g, health: c.g, pension: c.g, dep: c.d, selfPct: c.sp, occ: { industry: 0.002, commute: 0.0005 } });
+      expect({ c, v: { lab: [r.lab.ee, r.lab.er], hel: [r.hel.ee, r.hel.er, r.hel.dep], pen: [r.pen.ee, r.pen.er], occ: [r.occ.base, r.occ.er], ee: r.ee, er: r.er } }).toEqual({ c, v: front[i] }); });
+    // 日數與勞保分項進位
+    const dayCases = []; for (const m of ['2026-01', '2026-02', '2026-10']) for (const st of ['', m + '-01', m + '-10', m + '-28', m + '-30']) for (const en of ['', m + '-10', m + '-28', m + '-30', m + '-31']) if (!(st && en && en < st)) dayCases.push([m, st.replace(/-3[01]$/, st.endsWith('-31') ? '-31' : '-30'), en]);
+    const fd = await page.evaluate(cs => cs.map(c => [insToolDays(...c), [1500, 11100, 30300, 45800].map(g => { const x = insLab(c[0], g, insToolDays(...c)); return [x.ee, x.er]; })]), dayCases);
+    dayCases.forEach((c, i) => { const n = E.days(...c); expect({ c, v: [n, [1500, 11100, 30300, 45800].map(g => { const x = E.lab(c[0], g, n); return [x.ee, x.er]; })] }).toEqual({ c, v: fd[i] }); });
+    // 整個試算（各種健保算法）
+    const est = []; for (const hm of ['rule', 'full', 'prorate', 'none']) for (const [st, en] of [['', ''], ['2026-10-10', ''], ['', '2026-10-18'], ['', '2026-10-31'], ['2026-10-05', '2026-10-18'], ['', '2026-02-28']]) est.push({ from: en === '2026-02-28' ? '2026-02' : '2026-09', to: en === '2026-02-28' ? '2026-02' : '2026-11', start: st, end: en, labor: 30300, health: 36300, pension: 29500, dep: 2, selfPct: 5, hmode: hm });
+    const fe = await page.evaluate(es => es.map(e => { const r = insToolCalc(e); return { errs: r.errs.length, rows: r.rows.map(x => [x.month, x.days, x.lab.ee, x.lab.er, x.hel.ee, x.hel.er, x.pen.ee, x.pen.er, x.ee, x.er]), tot: r.tot && [r.tot.ee, r.tot.er, r.tot.days] }; }), est);
+    est.forEach((e, i) => { const r = E.estimate(e); expect({ e, v: { errs: r.errs.length, rows: r.rows.map(x => [x.month, x.days, x.lab.ee, x.lab.er, x.hel.ee, x.hel.er, x.pen.ee, x.pen.er, x.ee, x.er]), tot: r.tot && [r.tot.ee, r.tot.er, r.tot.days] } }).toEqual({ e, v: fe[i] }); });
+    expect(cases.length + dayCases.length + est.length).toBeGreaterThan(200);
+  });
+});
+
+/* ================================================================ */
 test.describe('Payslip PDF draft (print / save as PDF)', () => {
   const hook = page => page.evaluate(() => { window.__prints = []; window.print = () => { const a = document.getElementById('printArea'), vis = e => e && getComputedStyle(e).display !== 'none';
     window.__prints.push({ html: a ? a.innerHTML : '', text: a ? a.innerText : '', cls: document.body.className, title: document.title, areaShown: vis(a), appShown: vis(document.getElementById('app')) }); }; });
