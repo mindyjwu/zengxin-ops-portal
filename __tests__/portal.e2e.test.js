@@ -1933,11 +1933,17 @@ test.describe('CSV exports', () => {
     await expect(v).toContainText('行動項目：要結案的 12 件事');
     await expect(page.locator('.actiontable tbody tr')).toHaveCount(12);
     const types = await page.locator('.actiontable tbody tr td:nth-child(2)').allTextContents();
-    expect(types.filter(x => x.includes('現在決定')).length).toBe(5);
-    expect(types.filter(x => x.includes('等資料')).length).toBe(4);
+    expect(types.filter(x => x.includes('現在決定')).length).toBe(4);
+    expect(types.filter(x => x.includes('等資料')).length).toBe(5);
     expect(types.filter(x => x.includes('IT 研究')).length).toBe(2);
     expect(types.filter(x => x.includes('後續')).length).toBe(1);
     await expect(v).toContainText('建議只是提案');
+    // 12/3 更新：每件事都有現況標籤；期限不再是過期的日期（10/28、11/4 等）；數字與後來做的功能一致
+    await expect(page.locator('.actiontable tbody tr td:nth-child(3) .chip')).toHaveCount(12);
+    const dues = await page.locator('.actiontable tbody tr td:nth-child(6)').allTextContents();
+    expect(dues.every(d => d === '待訂' || d === '之後')).toBe(true);
+    await expect(v).toContainText('手機版（mobile.html）已做出示範'); await expect(v).toContainText('UAT 計畫已備');
+    await expect(v).toContainText('12/3 依目前進度更新');
     // the long logs are collapsed until opened
     const logs = page.locator('details.card');
     await expect(logs).toHaveCount(2);
