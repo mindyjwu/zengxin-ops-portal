@@ -279,7 +279,7 @@ function vPunch(){
       <div class="row"><div class="l">${multi?`第 ${i+1} 段 `:''}下班</div><div>${x.out?`${x.out} ${x.pending?'<span class="chip warn">待上傳</span>':''}`:'<span class="muted">尚未打卡</span>'}</div></div>`; }).join('');
   return `
   ${navigator.onLine?'':`<div class="demo" id="net" role="status" style="background:var(--info-soft);border-color:var(--info)">目前沒有網路：打卡會先存在這支手機，連上網路後自動上傳。</div>`}
-  <section class="card"><div class="clock"><div class="t" id="clk">${hm(n)}:${pad(n.getSeconds())}</div><div class="d">${n.getFullYear()} 年 ${n.getMonth()+1} 月 ${n.getDate()} 日（週${WD[n.getDay()]}）</div></div>
+  <section class="card"><div class="clock"><div class="t" id="clk">${hm(n)}</div><div class="d">${n.getFullYear()} 年 ${n.getMonth()+1} 月 ${n.getDate()} 日（週${WD[n.getDay()]}）</div></div>
     <div class="punchwrap">${btn}
       <div class="muted" id="loc" style="text-align:center">打卡會記錄時間與網路位置，位置只給後台看，這裡不顯示。</div></div></section>
   <section class="card"><h2>今天</h2>
@@ -492,12 +492,12 @@ function bind(){
     if(err){ S.err=err; document.getElementById('lvErr').textContent=err; return; }
     S.leave.push({type:val('lvType'),from:val('lvFrom'),to:val('lvTo'),hours:h,reason:val('lvWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('請假已送出，等主管簽核'); };
 }
-/* 時鐘每秒更新（只改文字，不重畫，避免打斷輸入或中文組字） */
+/* 時鐘只顯示到「分」（打卡以分鐘為單位，12/3 會議決定）；仍每秒檢查一次，分鐘一變就更新（只改文字，不重畫，避免打斷輸入或中文組字） */
 /* 離線打卡：沒有網路時先存在手機，連上網路後自動上傳（參考現行仁寶的做法）。示範版沒有後端，「上傳」只是把待上傳標成已上傳 */
 function syncPending(){ if(!navigator.onLine) return 0; let c=0; Object.values(S.punches).forEach(r=>segsOf(r).forEach(g=>{ if(g.pending){ g.pending=false; g.synced=true; c++; } })); if(c){ save(); toast(`已自動上傳 ${c} 筆打卡`); } return c; }
 window.addEventListener('online',()=>{ syncPending(); render(); });
 window.addEventListener('offline',()=>{ if(S.tab==='punch') render(); });
-setInterval(()=>{ const c=document.getElementById('clk'); if(c){ const n=now(); c.textContent=`${hm(n)}:${pad(n.getSeconds())}`; } },1000);
+setInterval(()=>{ const c=document.getElementById('clk'); if(c){ const n=now(); c.textContent=hm(n); } },1000);
 load(); if(!Array.isArray(S.biz)){ S.biz=bizSeeds(); save(); } if(!Array.isArray(S.team)){ S.team=teamSeeds(); save(); } if(S.role!=='mgr') S.role='staff'; syncPending(); render();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>

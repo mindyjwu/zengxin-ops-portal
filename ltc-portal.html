@@ -2563,7 +2563,7 @@ function empRecord(id){
       emerPhone:'09'+String(10000000+Math.floor(r('ep')*89999999)),
       emer2Name:n%2===0?SURN[Math.floor(r('es2')*SURN.length)]+GIVEN[Math.floor(r('eg2')*GIVEN.length)]:'', emer2Rel:n%2===0?['配偶','父親','母親','子女','手足'][(n+2)%5]:'',
       emer2Phone:n%2===0?'09'+String(10000000+Math.floor(r('ep2')*89999999)):'',
-      bank:['台灣銀行','第一銀行','合作金庫','玉山銀行','國泰世華'][n%5], branch:['竹北分行','竹東分行','新竹分行'][n%3],
+      bank:['兆豐銀行','土地銀行','兆豐銀行','土地銀行','台新銀行'][n%5], branch:['竹北分行','竹東分行','新竹分行'][n%3],
       acct:String(100000000000+Math.floor(r('ac')*899999999999)), payMethod:'bank' },
     hist, ins, dep, pension:6, selfPension:n%3===0?6:0, lic, contracts, renewals, perf, docs,
     training:DONE_COURSES.map(c=>({d:c.d, zh:c.zh, en:c.en, h:c.h}))
@@ -6845,6 +6845,12 @@ function bankRows(res, ids){
   return ids.map(id=>{ const b=(empRecord(id).basic)||{}, r=res[id];
     return [id, empName(id), b.bank||'', b.branch||'', b.acct||'', Math.round(r.net)]; });
 }
+/* 銀行出帳 Excel：一家銀行一個工作頁（公司主要往來是兆豐、土地銀行，匯款時分銀行處理）；每頁有該銀行的小計。CSV 仍是一個檔，依銀行排序。 */
+function bankBook(table, month){
+  const head=table[0], bi_=head.indexOf('銀行'), ai=head.indexOf('金額'), by={};
+  table.slice(1).forEach(r=>{ (by[r[bi_]||'（未填銀行）']=by[r[bi_]||'（未填銀行）']||[]).push(r); });
+  return Object.keys(by).sort((a,b)=>a.localeCompare(b,'zh-Hant')).map(k=>({name:k.slice(0,28), rows:[head,...by[k],['小計（'+by[k].length+' 人）','','','','',by[k].reduce((a,r)=>a+(+r[ai]||0),0),'薪資 '+month]]}));
+}
 function paySheets(res, month, ids){
   const recv=[], owe=[], line='＿＿＿＿＿＿＿＿＿＿';
   ids.forEach(id=>{ const s=person(id), r=res[id]; if(!r||!s) return;
@@ -6896,11 +6902,15 @@ function payRulesCard(){
    「激勵獎金」是 10/28 的舊稱，匯入時仍接受。「A 個管」我對應到職稱「個案管理員」（待確認）。 */
 const BONUS_TYPES = {'訪案津貼':'visit','超案獎金':'over','超案津貼':'over','獎勵獎金':'incentive','激勵獎金':'incentive','其他':'other','其他津貼':'other'};
 const BONUS_DEFAULT_TITLES = ['sup','cm'];
-function bonusRoster(month){
-  const ok=x=>onRoster(x,month)&&!isHourlyPay(x), def=STAFF.filter(x=>ok(x)&&BONUS_DEFAULT_TITLES.includes(x.title)), picked=[...new Set(state.bonusExtra||[])].map(i=>STAFF.find(x=>x.id===i)).filter(x=>x&&ok(x)&&!def.includes(x));
+/* 月薪制津貼清冊只處理一家公司：下拉選的公司（空白＝目前範圍內全部公司）。下載範本、匯入檢查都用同一個公司 */
+const bonusUnit = () => { const u=state.bonusUnit; return u&&activeUnitIds().includes(u)?u:''; };
+function bonusRoster(month,u){
+  const U=u===undefined?bonusUnit():u, inU=x=>U?x.unit===U:activeUnitIds().includes(x.unit);
+  const ok=x=>onRoster(x,month)&&!isHourlyPay(x)&&inU(x), def=STAFF.filter(x=>ok(x)&&BONUS_DEFAULT_TITLES.includes(x.title)), picked=[...new Set(state.bonusExtra||[])].map(i=>STAFF.find(x=>x.id===i)).filter(x=>x&&ok(x)&&!def.includes(x));
   return {def, picked, rest:STAFF.filter(x=>ok(x)&&!def.includes(x)&&!picked.includes(x))};
 }
-function bonusParse(rows){
+function bonusParse(rows,opts){
+  opts=opts||{};
   const norm=v=>String(v??'').split('\n')[0].replace(/\s/g,'');
   let h=-1; for(let i=0;i<Math.min(rows.length,12);i++){ const f=(rows[i]||[]).map(norm); if(f.includes('工號')&&f.includes('獎金類別')){ h=i; break; } }
   if(h<0) return {fatal:'找不到表頭：需要有「工號」與「獎金類別」欄的那一列（請用「下載獎金範本」）'};
@@ -6910,7 +6920,7 @@ function bonusParse(rows){
     const x=rows[r]||[], type=String(x[C.type]??'').trim(), id=String(x[C.id]??'').trim().toUpperCase();
     if(!type&&!id) continue; if(!type) continue;      // 範本裡只列了員工、沒填獎金的列直接略過
     const k=BONUS_TYPES[type], qty=parseFloat(x[C.qty]), amt=parseFloat(String(x[C.amt]??'').replace(/,/g,''));
-    const why = !ids.has(id)?'工號不在員工名單':!k?'獎金類別要是訪案津貼、超案獎金、獎勵獎金或其他':(k==='incentive'||k==='other'?(!isFinite(amt)||amt<0?(k==='other'?'其他要填金額':'獎勵獎金要填金額'):''):(!isFinite(qty)||qty<0?'數量要是 0 以上的數字':''));
+    const who=STAFF.find(z=>z.id===id), why = !ids.has(id)?'工號不在員工名單':(opts.unit&&who.unit!==opts.unit)?'工號不屬於所選公司（'+unit(opts.unit).zh+'）':isHourlyPay(who)?'不是月薪制人員（時薪、拆帳制請在各自的頁籤處理）':!k?'獎金類別要是訪案津貼、超案獎金、獎勵獎金或其他':(k==='incentive'||k==='other'?(!isFinite(amt)||amt<0?(k==='other'?'其他要填金額':'獎勵獎金要填金額'):''):(!isFinite(qty)||qty<0?'數量要是 0 以上的數字':''));
     if(why){ out.errors.push({row:r+1,why}); continue; }
     const e=out.by[id]=out.by[id]||{visits:0,over:0,incentive:0,other:0,note:''};
     if(k==='visit'){ e.visits+=qty; out.tot.visit+=qty; } else if(k==='over'){ e.over+=qty; out.tot.over+=qty; } else if(k==='other'){ e.other+=amt; out.tot.other+=amt; const nt=C.note>=0?String(x[C.note]??'').trim():''; if(nt&&!e.note.includes(nt)) e.note=(e.note?e.note+'；':'')+nt.slice(0,40); } else { e.incentive+=amt; out.tot.incentive+=amt; }
@@ -6943,6 +6953,9 @@ function monthlyImportCard(month){
     <div class="card-b" style="display:grid;gap:10px">
       <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('津貼清冊的項目：訪案津貼＝訪案數 × 50；超案獎金＝超案數 × 100；獎勵獎金＝一筆金額；其他＝一筆金額（說明欄寫原因）。一位員工可以有多筆。範本預設帶出職稱是居家服務督導與 A 個管（個案管理員）的員工，其他人用下面的選單加入，填數量或金額後匯入；檔案只在瀏覽器讀取，只留彙總。日照 A 碼獎勵：匯入 A 碼項目清冊，只加總 AA11 的小計，乘 50% 當獎勵池，依各照服員出工天數 ÷ 全體照服員出工天數分配。','Allowance roster items: visit allowance = visits × 50; over-case bonus = cases × 100; incentive = a lump sum; other = a lump sum (give the reason in the note column). One person can have several rows. The template starts with the home-care supervisors and A-unit case managers; add anyone else with the dropdown below, fill in quantities or amounts, then import. The file is read in the browser only and only totals are kept. Day-care A-code reward: import the A-code roster, sum only AA11 subtotals, take 50% as the pool and split by workdays.'))}</div></div>
       ${msg}
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><label class="ulabel" for="bonusUnit">${esc(both('公司','Company'))}</label>
+        <select id="bonusUnit" aria-label="${esc(both('津貼清冊的公司','Company for the allowance roster'))}"><option value="">${esc(both('全部（目前範圍內的公司）','All (companies in scope)'))}</option>${activeUnitIds().map(u=>`<option value="${u}" ${bonusUnit()===u?'selected':''}>${esc(unit(u).zh)}</option>`).join('')}</select>
+        <span class="muted" style="font-size:12px">${esc(both('範本只列這家公司的月薪制督導與 A 個管；匯入時不屬於這家公司、或不是月薪制的人會被擋下','The template lists only this company; imports reject people from other companies or not on monthly pay'))}</span></div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
         <button class="btn ghost mini" id="bonusTpl">${esc(both('下載津貼清冊範本（督導與 A 個管）','Download allowance-roster template (supervisors and case managers)'))}</button>
         ${can_?`<label class="muted" style="font-size:12.5px">${esc(both('匯入獎金 Excel','Import bonus Excel'))} <input type="file" id="bonusFile" accept=".xlsx,.csv"></label>
@@ -7051,19 +7064,24 @@ function viewPayRun(){
     </section>
   </div>`;
 }
+function bonusTplRows(month){
+    const R=bonusRoster(month), rows=[['公司別','部門別','職稱','姓名','工號','獎金類別','數量','金額','說明'],
+      ...[...R.def,...R.picked].map(x=>[unit(x.unit).zh,DEPTS[x.dept].zh,TITLES[x.title].zh,empName(x.id),x.id,'','','','']),
+      [],['','','','','','訪案津貼','','','金額等於數量 × 50'],['','','','','','超案獎金','','','金額等於數量 × 100'],['','','','','','獎勵獎金','','','與數量無關，直接填一筆金額'],['','','','','','其他','','','與數量無關，直接填一筆金額，說明欄寫原因'],['','','','','','','','','*一位員工可以有多筆；獎金類別空白的列不會匯入；要加其他員工，請先在 Portal 的選單加入再下載範本。']];
+  return rows;
+}
 function bindMonthlyImport(month){
   const tpl=document.getElementById('bonusTpl'); if(tpl) tpl.onclick=()=>{
-    const R=bonusRoster(month), rows=[['公司別','部門別','姓名','工號','獎金類別','數量','金額','說明'],
-      ...[...R.def,...R.picked].map(x=>[unit(x.unit).zh,DEPTS[x.dept].zh,empName(x.id),x.id,'','','','']),
-      [],['','','','','訪案津貼','','','金額等於數量 × 50'],['','','','','超案獎金','','','金額等於數量 × 100'],['','','','','獎勵獎金','','','與數量無關，直接填一筆金額'],['','','','','其他','','','與數量無關，直接填一筆金額，說明欄寫原因'],['','','','','','','','*一位員工可以有多筆；獎金類別空白的列不會匯入；要加其他員工，請先在 Portal 的選單加入再下載範本。']];
-    saveBlob(buildXlsx(rows),'月薪制津貼清冊範本_'+month+'.xlsx');
+    const rows=bonusTplRows(month);
+    saveBlob(buildXlsx(rows),'月薪制津貼清冊範本_'+(bonusUnit()?unit(bonusUnit()).zh+'_':'')+month+'.xlsx');
   };
+  const bu=document.getElementById('bonusUnit'); if(bu) bu.onchange=()=>{ state.bonusUnit=bu.value; render(); };
   const ba=document.getElementById('bonusAdd'); if(ba) ba.onclick=()=>{ const sel=document.getElementById('bonusAddSel'); if(!payEdit()||!sel||!sel.value) return; const L2=state.bonusExtra||(state.bonusExtra=[]); if(!L2.includes(sel.value)) L2.push(sel.value); render(); };
   document.querySelectorAll('[data-bonusdel]').forEach(b=>b.onclick=()=>{ if(!payEdit()) return; state.bonusExtra=(state.bonusExtra||[]).filter(i=>i!==b.dataset.bonusdel); render(); });
   const bf=document.getElementById('bonusFile'); if(bf) bf.onchange=async()=>{
     const f=bf.files[0]; if(!f||!payEdit()) return; const ext=upExt(f.name);
     if(ext!=='xlsx'&&ext!=='csv'){ state.payImpMsg='無法匯入：只收 .xlsx 和 .csv'; render(); return; }
-    try{ const buf=await f.arrayBuffer(), r=bonusParse(ext==='csv'?csvRead(buf):await xlsxRead(buf));
+    try{ const buf=await f.arrayBuffer(), r=bonusParse(ext==='csv'?csvRead(buf):await xlsxRead(buf),{unit:bonusUnit()});
       if(r.fatal){ state.payImpMsg='無法匯入：'+r.fatal; }
       else{ (state.bonusImp||(state.bonusImp={}))[month]=r.by; state.payImpMsg=`已匯入獎金：${r.rows} 筆、${Object.keys(r.by).length} 位員工`+(r.errors.length?`；${r.errors.length} 列有問題沒有匯入（列號 ${r.errors.slice(0,10).map(e=>e.row+'：'+e.why).join('、')}）`:'')+'。原始列已丟棄。'; }
     }catch(err){ state.payImpMsg='無法匯入：'+(err.message||'讀檔失敗'); }
@@ -7099,8 +7117,8 @@ BINDERS['pay:run']=function(){
     state.paySelOff=c.checked?off.filter(i=>!ids.includes(i)):[...new Set([...off,...ids])]; render(); });
   const bankSheet=()=>{ const res=allPay(month), ids=STAFF.filter(s=>activeUnitIds().includes(s.unit)&&onRoster(s,month)&&res[s.id]&&payMethodOf(s.id)==='bank'&&res[s.id].net>0&&paySelOn(s.id)).map(s=>s.id);
     return [['員工編號','姓名','銀行','分行','帳號','金額','附言'],...bankRows(res,ids).map(r=>[...r,'薪資 '+month])]; };
-  const bx=document.querySelector('[data-bankxlsx]'); if(bx) bx.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) saveBlob(buildXlsx(r), `銀行出帳資料_${month}.xlsx`); };
-  const bc=document.querySelector('[data-bankcsv]'); if(bc) bc.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) downloadCSV(toCSV(r), `銀行出帳資料_${month}.csv`); };
+  const bx=document.querySelector('[data-bankxlsx]'); if(bx) bx.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) saveBlob(buildXlsxBook(bankBook(r,month)), `銀行出帳資料_${month}.xlsx`); };
+  const bc=document.querySelector('[data-bankcsv]'); if(bc) bc.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) downloadCSV(toCSV([r[0],...r.slice(1).sort((a,b)=>String(a[2]).localeCompare(String(b[2]),'zh-Hant')||String(a[0]).localeCompare(String(b[0])))]), `銀行出帳資料_${month}.csv`); };
   const cx=document.querySelector('[data-cashxlsx]');
   if(cx) cx.onclick=()=>{ const r=sheetsNow().recv; if(r.length) saveBlob(buildXlsxBook(r), `薪資發放簽收清冊_${month}.xlsx`); };
   const ox=document.querySelector('[data-owexlsx]');
@@ -7719,10 +7737,10 @@ function insRateCard(){
     </div></section>`;
 }
 
-/* ---------- 每季建議（11/19 會議）：1、4、7、10 月，依前三個月平均的經常性薪資建議新的投保級距，人資一次核可 ----------
+/* ---------- 每季建議（11/19 會議；12/3 會議改為 2、5、8、11 月）：依前三個月平均的經常性薪資建議新的投保級距，人資一次核可 ----------
    經常性薪資＝本薪（時薪制為正常工時 × 時薪）＋夜班津貼，與薪資單上檢查「投保薪資低於本月薪資」用的是同一個數字；
    要不要把加班費也算進去，勾選後重算。還沒結算的月份、不在職的月份不算，資料不足會標出來。 */
-const INS_QUARTERS = [1,4,7,10];
+const INS_QUARTERS = [2,5,8,11];   // 12/3 會議：薪資調整月份是 2、5、8、11 月，依前三個月平均
 const insPrev3 = month => { const [y,m]=month.split('-').map(Number); return [3,2,1].map(k=>{ const d=new Date(y,m-1-k,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }); };
 const insQuarterMonths = () => { const out=[]; for(let y=2026;y<=2027;y++) INS_QUARTERS.forEach(q=>out.push(y+'-'+String(q).padStart(2,'0'))); return out; };
 const insQuarterDefault = () => { const ok=insQuarterMonths().filter(q=>insPrev3(q).every(m=>m<CUR_MONTH)); return ok.length?ok[ok.length-1]:insQuarterMonths()[0]; };
@@ -7762,7 +7780,7 @@ function insQuarterCard(){
       <td class="num">${r.enrolled?money(r.cur.health):'—'}</td><td class="num">${r.sugH?`<b>${money(r.sugH.amt)}</b>`:'—'}</td>
       <td class="num">${r.changed?money2(r.dEe):'—'}</td><td class="num">${r.changed?money2(r.dEr):'—'}</td>
       <td>${r.changed?`<span class="chip ${r.sugL.amt>r.cur.labor||r.sugH.amt>r.cur.health?'warn':'info'}">${esc(r.sugL.amt>r.cur.labor||r.sugH.amt>r.cur.health?'調高':'調低')}</span>`:r.enrolled&&r.avg!=null?`<span class="chip ok">${esc('不用調')}</span>`:''} ${r.flags.map(f=>`<span class="chip ${f.cls}">${esc(f.zh)}</span>`).join(' ')}</td></tr>`;
-  return `<section class="card" id="insQuarter"><div class="card-h"><h2>${esc(both('每季建議（1、4、7、10 月）','Quarterly review (Jan / Apr / Jul / Oct)'))}</h2>
+  return `<section class="card" id="insQuarter"><div class="card-h"><h2>${esc(both('每季建議（2、5、8、11 月）','Quarterly review (Feb / May / Aug / Nov)'))}</h2>
       <span class="ulabel" style="margin-left:10px">${esc(both('調整月份','Review month'))}</span> <select id="insQMonth">${insQuarterMonths().map(m=>`<option ${m===qm?'selected':''}>${m}</option>`).join('')}</select>
       <div class="spacer"></div><button class="btn ghost mini" data-insqxlsx>${esc(both('匯出建議 Excel','Export'))}</button></div>
     <div class="card-b" style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px">
