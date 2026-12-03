@@ -2349,6 +2349,15 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await page.click('#otForm .btn'); await expect(page.locator('#otErr')).toContainText('46');
   });
 
+  test('the phone clock and the punch confirmation show hours and minutes only, no seconds', async ({ page }) => {
+    await openM(page);
+    await expect(page.locator('#clk')).toHaveText(/^\d{2}:\d{2}$/);
+    await page.click('#punchBtn');
+    await expect(page.locator('.toast')).toContainText(/打卡完成 \d{2}:\d{2}$|打卡完成 \d{2}:\d{2}（/);
+    await page.waitForTimeout(1300);
+    await expect(page.locator('#clk')).toHaveText(/^\d{2}:\d{2}$/);                                  // 時鐘每秒更新後仍然沒有秒
+  });
+
   test('requests tab: forms validate, path preview, list with due/overdue, withdraw and close', async ({ page }) => {
     await openM(page);
     await tab(page, 'biz');
@@ -3817,6 +3826,33 @@ test.describe('Permission matrix and titles are linked (3 Dec)', () => {
   });
 });
 
+/* 12/3：月薪制津貼清冊只處理一家公司（下載範本與匯入檢查） */
+test('monthly pay allowance roster: one company at a time for the template and for import checks', async ({ page }) => {
+  await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'monthly');
+  const info = await page.evaluate(() => { const m = payDefault(), per = {}; STAFF.forEach(s => { if (onRoster(s, m) && !isHourlyPay(s) && BONUS_DEFAULT_TITLES.includes(s.title)) (per[s.unit] = per[s.unit] || []).push(s.id); });
+    const units = Object.keys(per); return { per, units, hourly: STAFF.find(s => isHourlyPay(s)).id }; });
+  expect(info.units.length).toBeGreaterThan(1);
+  const [u1, u2] = info.units;
+  await expect(page.locator('#bonusUnit option')).not.toHaveCount(1);
+  await page.selectOption('#bonusUnit', u1);
+  const rost = await page.evaluate(() => { const R = bonusRoster(payDefault()); return [...R.def, ...R.picked, ...R.rest].map(x => x.unit); });
+  expect(new Set(rost)).toEqual(new Set([u1]));                                                   // 名單只剩這家公司
+  await page.evaluate(() => { window.saveBlob = (b, n) => { window.__name = n; }; });
+  await page.click('#bonusTpl');
+  const out = await page.evaluate(() => ({ rows: bonusTplRows(payDefault()), name: window.__name }));
+  const head = out.rows[0], idCol = head.indexOf('工號'), titleCol = head.indexOf('職稱');
+  expect(titleCol).toBeGreaterThan(-1);                                                           // 範本有職稱欄
+  const listed = out.rows.slice(1).filter(r => r[idCol]).map(r => r[idCol]);
+  expect(listed.sort()).toEqual([...info.per[u1]].sort());                                        // 只有這家公司的督導與 A 個管
+  expect(out.name).toContain(await page.evaluate(u => unit(u).zh, u1));
+  // 匯入：別家公司的人、時薪制的人都被擋下
+  const r2 = await page.evaluate(([a, b, h, u]) => { const row = id => ['', '', '', '', id, '訪案津貼', 3, '', ''], hd = ['公司別', '部門別', '職稱', '姓名', '工號', '獎金類別', '數量', '金額', '說明'];
+    const o = bonusParse([hd, row(a), row(b), row(h)], { unit: u }); return { errs: o.errors.map(e => e.why), ok: Object.keys(o.by) }; }, [info.per[u1][0], info.per[u2][0], info.hourly, u1]);
+  expect(r2.ok).toEqual([info.per[u1][0]]);
+  expect(r2.errs.some(w => w.includes('不屬於所選公司'))).toBe(true);
+  expect(r2.errs.some(w => w.includes('不是月薪制'))).toBe(true);
+});
+
 /* 12/3：薪資試算匯出只匯出選取的人，並遵守目前選的公司範圍 */
 test('pay run: the draft CSV exports only the selected people within the chosen company', async ({ page }) => {
   await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
@@ -3881,6 +3917,13 @@ test('pay run: bank transfer file lists only positive-net bank staff, select all
   expect((await page.evaluate(() => window.__dl.pop())).n).toBe(`銀行出帳資料_${info.m}.xlsx`);
   await page.check('#bankList [data-payselall="bank"]');
   await expect(page.locator('[data-bankxlsx]')).toContainText(`${info.ids.length} 人`);
+  // Excel：一家銀行一個工作頁，每頁有小計；兆豐、土地銀行是主要往來銀行
+  const book = await page.evaluate(m => { const res = allPay(m), ids = STAFF.filter(s => res[s.id] && payMethodOf(s.id) === 'bank' && res[s.id].net > 0).map(s => s.id);
+    const t = [['員工編號', '姓名', '銀行', '分行', '帳號', '金額', '附言'], ...bankRows(res, ids).map(r => [...r, '薪資 ' + m])];
+    return { sheets: bankBook(t, m).map(x => [x.name, x.rows.length - 2, x.rows[x.rows.length - 1][5]]), total: t.slice(1).reduce((a, r) => a + r[5], 0) }; }, info.m);
+  expect(book.sheets.map(x => x[0])).toEqual(expect.arrayContaining(['兆豐銀行', '土地銀行']));
+  expect(book.sheets.reduce((a, x) => a + x[1], 0)).toBe(info.ids.length);                         // 每個人都在某一頁
+  expect(book.sheets.reduce((a, x) => a + x[2], 0)).toBe(book.total);                              // 各頁小計加起來等於總額
   // 現金簽收清冊用同一份選取
   if (info.cash.length) {
     await page.uncheck(`#cashList [data-paysel="${info.cash[0]}"]`);
@@ -4337,24 +4380,24 @@ test.describe('11/19 meeting: upload the government notice and let the system re
 });
 
 /* ================================================================ */
-/* 11/19：每季（1、4、7、10 月）依前三個月平均經常性薪資建議新級距，人資一次核可 */
+/* 11/19：每季（12/3 起改為 2、5、8、11 月）依前三個月平均經常性薪資建議新級距，人資一次核可 */
 test.describe('11/19 meeting: quarterly grade review', () => {
   const openIns = async (page, role = 'hr') => { await openPortal(page); await setRole(page, role); await go(page, 'pay', 'ins'); };
   const rowOf = (page, id) => page.locator('#insQuarter tbody tr').filter({ hasText: id });
 
   test('the review months, the previous three months and the default month', async ({ page }) => {
     await openPortal(page);
-    const r = await page.evaluate(() => ({ p1: insPrev3('2026-10'), p2: insPrev3('2027-01'), p3: insPrev3('2026-04'), qs: insQuarterMonths(), def: insQuarterDefault() }));
+    const r = await page.evaluate(() => ({ p1: insPrev3('2026-10'), p2: insPrev3('2027-02'), p3: insPrev3('2026-05'), qs: insQuarterMonths(), def: insQuarterDefault() }));
     expect(r.p1).toEqual(['2026-07', '2026-08', '2026-09']);
-    expect(r.p2).toEqual(['2026-10', '2026-11', '2026-12']);                         // 跨年
-    expect(r.p3).toEqual(['2026-01', '2026-02', '2026-03']);
-    expect(r.qs).toEqual(['2026-01', '2026-04', '2026-07', '2026-10', '2027-01', '2027-04', '2027-07', '2027-10']);
-    expect(r.def).toBe('2026-07');                                                   // 展示日期 9/8：10 月那季的 9 月還沒結算，所以預設 7 月那季
+    expect(r.p2).toEqual(['2026-11', '2026-12', '2027-01']);                         // 跨年
+    expect(r.p3).toEqual(['2026-02', '2026-03', '2026-04']);
+    expect(r.qs).toEqual(['2026-02', '2026-05', '2026-08', '2026-11', '2027-02', '2027-05', '2027-08', '2027-11']);   // 12/3 會議：2、5、8、11 月
+    expect(r.def).toBe('2026-08');                                                   // 展示日期 9/8：11 月那季的 9、10 月還沒結算，所以預設 8 月那季
   });
 
   test('the suggested grade is the table grade of the three-month average (recomputed independently)', async ({ page }) => {
     await openPortal(page);
-    const bad = await page.evaluate(() => { const qm = '2026-07', out = [], rows = insQuarterRows(qm);
+    const bad = await page.evaluate(() => { const qm = '2026-08', out = [], rows = insQuarterRows(qm);
       rows.forEach(r => { if (r.avg == null) return;
         const regs = insPrev3(qm).map(m => Math.round(calcPay(r.s.id, m).regular)), avg = Math.round(regs.reduce((a, b) => a + b, 0) / regs.length);
         const h = insGrade(insVer('health', qm), avg).amt, l = insLaborGrade(insVer('labor', qm), avg, r.s.type === 'part').amt;
@@ -4378,7 +4421,7 @@ test.describe('11/19 meeting: quarterly grade review', () => {
 
   test('a month that is not closed yet is left out and the row says so; overtime pay is only counted when ticked', async ({ page }) => {
     await openPortal(page);
-    const r = await page.evaluate(() => { const a = insQuarterRows('2026-10').find(x => x.s.id === 'A004'), b = insQuarterRows('2026-07').find(x => x.s.id === 'A004');
+    const r = await page.evaluate(() => { const a = insQuarterRows('2026-10').find(x => x.s.id === 'A004'), b = insQuarterRows('2026-08').find(x => x.s.id === 'A004');
       state.insQOT = true; const c = insQuarterRows('2026-10').find(x => x.s.id === 'A004'); state.insQOT = false;
       return { haveOct: a.have.length, haveJul: b.have.length, flag: a.flags.map(f => f.zh), ev: a.evidence, avgNoOT: a.avg, avgOT: c.avg }; });
     expect(r.haveOct).toBe(2); expect(r.haveJul).toBe(3);
@@ -4389,44 +4432,44 @@ test.describe('11/19 meeting: quarterly grade review', () => {
 
   test('HR approves the changes together: the new grade starts on the 1st of the review month and the payslip follows', async ({ page }) => {
     await openIns(page);
-    await expect(page.locator('#insQuarter')).toContainText('2026-07');
-    const before = await page.evaluate(() => { const rs = insQuarterRows('2026-07').filter(r => r.changed); return { ids: rs.map(r => r.s.id), first: rs[0].s.id, h0: rs[0].cur.health, h1: rs[0].sugH.amt,
-      jun: calcPay(rs[0].s.id, '2026-06').health, jul: calcPay(rs[0].s.id, '2026-07').health }; });
+    await expect(page.locator('#insQuarter')).toContainText('2026-08');
+    const before = await page.evaluate(() => { const rs = insQuarterRows('2026-08').filter(r => r.changed); return { ids: rs.map(r => r.s.id), first: rs[0].s.id, h0: rs[0].cur.health, h1: rs[0].sugH.amt,
+      jun: calcPay(rs[0].s.id, '2026-07').health, jul: calcPay(rs[0].s.id, '2026-08').health }; });
     expect(before.ids.length).toBeGreaterThan(0);
     await expect(page.locator('#insQuarter [data-insq]')).toHaveCount(before.ids.length);
     await expect(page.locator('#insQApply')).toContainText(`核可勾選的 ${before.ids.length} 人`);
     page.once('dialog', d => d.accept());
     await page.click('#insQApply');
     await expect(page.locator('.toast')).toContainText(`已核可 ${before.ids.length} 人`);
-    const after = await page.evaluate(id => { const ev = empRecord(id).ins.filter(x => x.date === '2026-07-01').slice(-1)[0];
-      return { ev, left: insQuarterRows('2026-07').filter(r => r.changed).length, jun: calcPay(id, '2026-06').health, jul: calcPay(id, '2026-07').health, log: INS_LOG.slice(-1)[0] }; }, before.first);
+    const after = await page.evaluate(id => { const ev = empRecord(id).ins.filter(x => x.date === '2026-08-01').slice(-1)[0];
+      return { ev, left: insQuarterRows('2026-08').filter(r => r.changed).length, jun: calcPay(id, '2026-07').health, jul: calcPay(id, '2026-08').health, log: INS_LOG.slice(-1)[0] }; }, before.first);
     expect(after.ev).toMatchObject({ kind: 'adjust', health: before.h1 });
     expect(after.ev.note).toContain('每季調整');
     expect(after.ev.note).toContain('÷ 3');                                          // 依據寫進異動紀錄
     expect(after.left).toBe(0);                                                      // 重算一次：沒有人還需要調整（不會重複套用）
     expect(after.jun).toBe(before.jun);                                              // 6 月薪資單不變
     expect(after.jul).not.toBe(before.jul);                                          // 7 月起跟著新級距
-    expect(after.log).toMatchObject({ action: '每季調整', eff: '2026-07-01' });
+    expect(after.log).toMatchObject({ action: '每季調整', eff: '2026-08-01' });
     await expect(page.locator('#insQuarter')).toContainText('這一季沒有需要調整的人');
   });
 
   test('unticked people are left alone and stay on the list', async ({ page }) => {
     await openIns(page);
-    const ids = await page.evaluate(() => insQuarterRows('2026-07').filter(r => r.changed).map(r => r.s.id));
+    const ids = await page.evaluate(() => insQuarterRows('2026-08').filter(r => r.changed).map(r => r.s.id));
     expect(ids.length).toBeGreaterThan(1);
     await page.uncheck(`[data-insq="${ids[0]}"]`);
     await expect(page.locator('#insQApply')).toContainText(`核可勾選的 ${ids.length - 1} 人`);
     page.once('dialog', d => d.accept());
     await page.click('#insQApply');
-    const r = await page.evaluate(([skip, ok]) => ({ skipped: empRecord(skip).ins.filter(x => x.date === '2026-07-01').length, approved: empRecord(ok).ins.filter(x => x.date === '2026-07-01' && x.note.includes('每季調整')).length,
-      still: insQuarterRows('2026-07').filter(r => r.changed).map(r => r.s.id) }), [ids[0], ids[1]]);
+    const r = await page.evaluate(([skip, ok]) => ({ skipped: empRecord(skip).ins.filter(x => x.date === '2026-08-01').length, approved: empRecord(ok).ins.filter(x => x.date === '2026-08-01' && x.note.includes('每季調整')).length,
+      still: insQuarterRows('2026-08').filter(r => r.changed).map(r => r.s.id) }), [ids[0], ids[1]]);
     expect(r.approved).toBe(1);
     expect(r.still).toEqual([ids[0]]);
   });
 
   test('part-time staff use the part-time labor rule, and the Excel has every row', async ({ page }) => {
     await openPortal(page);
-    const r = await page.evaluate(() => { const row = insQuarterRows('2026-07').find(x => x.s.type === 'part'), qm = '2026-07';
+    const r = await page.evaluate(() => { const row = insQuarterRows('2026-08').find(x => x.s.type === 'part'), qm = '2026-07';
       const sh = insQuarterSheets(qm); return { part: !!row, amt: row.sugL.amt, want: insLaborGrade(insVer('labor', qm), row.avg, true).amt, n: sh[0].rows.length - 2, rows: insQuarterRows(qm).length, head: sh[0].rows[1].slice(0, 2) }; });
     expect(r.part).toBe(true); expect(r.amt).toBe(r.want);
     expect(r.n).toBe(r.rows);

@@ -104,6 +104,15 @@ describe('punch and location privacy', () => {
     expect(mine.length).toBeGreaterThan(0);
     expect(mine[0]).not.toHaveProperty('ip');                                    // 自己看自己的也沒有位置
   });
+  test('punch times are stored to the minute: seconds are dropped on both the server time and the phone time', async () => {
+    const app = mkApp(), a = await loginAs(app, 'a@example.test');
+    const phone = new Date(Date.now() - 3600_000); phone.setUTCSeconds(47, 321);
+    const r = await a.post('/api/punch').send({ kind: 'out', offline: true, clientAt: phone.toISOString() });
+    expect(r.status).toBe(201);
+    const row = (await db.query('SELECT at, client_at FROM punches WHERE id=$1', [r.body.id])).rows[0];
+    for (const v of [row.at, row.client_at]) { const d = new Date(v); expect([d.getUTCSeconds(), d.getUTCMilliseconds()]).toEqual([0, 0]); }
+    expect(new Date(row.client_at).getTime()).toBe(Math.floor(phone.getTime() / 60000) * 60000);        // 手機時間只捨去秒，不進位
+  });
   test('another network is labelled as other, and a spoofed leftmost X-Forwarded-For is ignored', async () => {
     const app = mkApp(), a = await loginAs(app, 'a@example.test');
     const r = await a.post('/api/punch').set('X-Forwarded-For', '203.0.113.5, 198.51.100.77').send({ kind: 'out', offline: true, clientAt: new Date(Date.now() - 3600_000).toISOString() });

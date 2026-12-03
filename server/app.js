@@ -112,8 +112,9 @@ function createApp({ db, verifyGoogle, config, storage }) {
     if (clientAt && (isNaN(ca) || ca.getTime() > Date.now() + 5 * 60_000)) return res.status(400).json({ error: 'bad_client_time' });
     const offices = (await db.query('SELECT name, cidrs FROM offices')).rows;
     const rec = punchRecord({ empId: req.user.id, type: kind, headers: req.headers, socketAddress: req.socket.remoteAddress, offices, trustedHops: cfg.trustedHops });
-    const r = await db.query('INSERT INTO punches (emp_id, kind, client_at, offline_queued, ip, net_kind, net_place, keep_until) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, at',
-      [req.user.id, kind, ca ? ca.toISOString() : null, !!offline, rec.ip, rec.netKind, rec.netPlace, rec.keepUntil]);
+    const minute = t => new Date(Math.floor(t.getTime() / 60000) * 60000);   // 打卡一律以「分」為單位：秒數捨去，算工時、遲到、加班都只看到分鐘（12/3 會議決定）
+    const r = await db.query('INSERT INTO punches (emp_id, kind, at, client_at, offline_queued, ip, net_kind, net_place, keep_until) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, at',
+      [req.user.id, kind, minute(new Date()).toISOString(), ca ? minute(ca).toISOString() : null, !!offline, rec.ip, rec.netKind, rec.netPlace, rec.keepUntil]);
     await audit(req, 'punch', req.user.id, { kind, offline: !!offline });
     res.status(201).json({ id: r.rows[0].id, at: r.rows[0].at, kind });
   });
