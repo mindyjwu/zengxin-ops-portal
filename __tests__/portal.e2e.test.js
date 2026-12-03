@@ -2976,8 +2976,8 @@ test.describe('10/20 payroll categories', () => {
     await go(page, 'pay', 'run');
     const card = page.locator('#payRules');
     for (const s of ['一般員工', '居服員：誠馨綜合式', '牛津居家', '日照司機', '方案 B', '36 個碼別', '單價跟隨政府支付碼', '附設新竹縣私立誠馨綜合式服務類長期照顧服務機構', '附設新竹市私立誠芯居家長照機構', '附設私立誠芯三館綜合長照機構', '正式格式待提供']) await expect(card).toContainText(s);
-    await expect(page.locator('#view tbody tr', { hasText: 'A008' })).toContainText('月薪＋拆帳 B');
-    await expect(page.locator('#view tbody tr', { hasText: 'A010' })).toContainText('拆帳制');
+    await expect(page.locator('#view tbody tr', { hasText: 'A008' }).first()).toContainText('月薪＋拆帳 B');
+    await expect(page.locator('#view tbody tr', { hasText: 'A010' }).first()).toContainText('拆帳制');
   });
   test('calculator: the driver’s home-care hours and rate add a separate hourly line', async ({ page }) => {
     await openPortal(page);
@@ -3815,6 +3815,43 @@ test.describe('Permission matrix and titles are linked (3 Dec)', () => {
     expect(r.a[0]).toContain('拆帳制'); if (r.a[1]) expect(r.a[1]).not.toContain('拆帳制');                                  // 誠馨：拆帳制；牛津：沒有拆帳制
     expect(r.b[1]).toBe(false); expect(r.split[0]).toBe(true);                                                           // 拿掉「時薪／拆帳」屬性就不是拆帳制
   });
+});
+
+/* 12/3：薪資發放——銀行出帳資料與員工全選／個別選取 */
+test('pay run: bank transfer file lists only positive-net bank staff, select all / individual drives every export', async ({ page }) => {
+  await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
+  await page.evaluate(() => { window.__dl = []; window.downloadCSV = (d, n) => window.__dl.push({ n, d }); window.saveBlob = (b, n) => window.__dl.push({ n }); });
+  const info = await page.evaluate(() => { const m = payDefault(), res = allPay(m); return { m, ids: STAFF.filter(s => activeUnitIds().includes(s.unit) && res[s.id] && payMethodOf(s.id) === 'bank' && res[s.id].net > 0).map(s => s.id), cash: STAFF.filter(s => res[s.id] && payMethodOf(s.id) === 'cash').map(s => s.id) }; });
+  expect(info.ids.length).toBeGreaterThan(2);
+  const rows = page.locator('#bankList [data-paysel]');
+  await expect(rows).toHaveCount(info.ids.length);
+  await expect(page.locator('#bankList [data-payselall="bank"]')).toBeChecked();                 // 預設全選
+  await expect(page.locator('#bankList')).not.toContainText(/\d{10,}/);                           // 畫面只顯示末 4 碼
+  await page.click('[data-bankcsv]');
+  let csv = await page.evaluate(() => window.__dl.pop());
+  expect(csv.n).toBe(`銀行出帳資料_${info.m}.csv`);
+  expect(csv.d.split('\n').length).toBe(info.ids.length + 1);
+  expect(csv.d).toContain(info.ids[0]);
+  // 全不選：匯出按鈕不能按；個別勾選一人：只匯出這個人
+  await page.uncheck('#bankList [data-payselall="bank"]');
+  await expect(page.locator('[data-bankcsv]')).toBeDisabled(); await expect(page.locator('[data-bankxlsx]')).toBeDisabled();
+  await page.check(`#bankList [data-paysel="${info.ids[1]}"]`);
+  await expect(page.locator('[data-bankxlsx]')).toContainText('1 人');
+  await page.click('[data-bankcsv]');
+  csv = await page.evaluate(() => window.__dl.pop());
+  expect(csv.d.split('\n').length).toBe(2); expect(csv.d).toContain(info.ids[1]); expect(csv.d).not.toContain(info.ids[0]);
+  await page.click('[data-bankxlsx]');
+  expect((await page.evaluate(() => window.__dl.pop())).n).toBe(`銀行出帳資料_${info.m}.xlsx`);
+  await page.check('#bankList [data-payselall="bank"]');
+  await expect(page.locator('[data-bankxlsx]')).toContainText(`${info.ids.length} 人`);
+  // 現金簽收清冊用同一份選取
+  if (info.cash.length) {
+    await page.uncheck(`#cashList [data-paysel="${info.cash[0]}"]`);
+    expect(await page.evaluate(m => { const res = allPay(m); return paySheets(res, m, STAFF.filter(s => payMethodOf(s.id) === 'cash').map(s => s.id).filter(paySelOn)).recv.length; }, info.m)).toBe(info.cash.length - 1);
+  }
+  // 員工只能看到自己的薪資、看不到這一頁；沒有薪資權限的人不能匯出
+  await setRole(page, 'employee');
+  expect(await page.evaluate(() => can('salary'))).toBeFalsy();
 });
 
 /* 12/3：簽核申請單送出後也跳到「表單追蹤」，並列在追蹤表裡可篩選、可抽單 */
