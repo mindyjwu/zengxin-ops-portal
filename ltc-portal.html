@@ -1884,10 +1884,9 @@ const orgObj=(kind,key)=>kind==='title'?TITLES[key]:kind==='dept'?DEPTS[key]:ALL
 const orgUse=(kind,key)=>STAFF.filter(x=>kind==='title'?x.title===key:kind==='dept'?x.dept===key:x.unit===key).length;
 function orgCfgCard(){
   if(!canOrgCfg()) return '';
-  const head=k=>`<thead><tr><th>${bi('代號','Code')}</th><th>${bi('中文名稱','Chinese name')}</th><th>${bi('英文名稱','English name')}</th><th>${bi('使用中','In use')}</th>${k==='title'?`<th>${bi('適用部門（新增員工時選了部門才會出現）','Departments (title shows after picking one)')}</th><th>${bi('職稱屬性（連動薪資、積分、主管判斷）','Title flags (drive pay, CE credits, lead)')}</th><th>${bi('權限欄位（權限對照表）','Permission column')}</th>`:''}<th>${k==='unit'?bi('旗下部門','Departments'):bi('狀態','Status')}</th></tr></thead>`;
+  const head=k=>`<thead><tr><th>${bi('代號','Code')}</th><th>${k==='title'?bi('身份','Role'):bi('名稱','Name')}</th><th>${bi('使用中','In use')}</th>${k==='title'?`<th data-nofilter>${bi('適用部門（新增員工時選了部門才會出現）','Departments (title shows after picking one)')}</th><th data-nofilter>${bi('職稱屬性（連動薪資、積分、主管判斷）','Title flags (drive pay, CE credits, lead)')}</th><th>${bi('權限欄位（權限對照表）','Permission column')}</th>`:''}<th ${k==='unit'?'data-nofilter':''}>${k==='unit'?bi('旗下部門','Departments'):bi('狀態','Status')}</th></tr></thead>`;
   const names=(kind,key,o)=>`<td class="mono">${esc(key)}</td>
     <td><input data-orgcfg="${kind}" data-key="${esc(key)}" data-f="zh" value="${esc(o.zh)}" maxlength="20" lang="zh-Hant" aria-label="${esc(both('中文名稱','Chinese name')+' '+key)}"></td>
-    <td><input data-orgcfg="${kind}" data-key="${esc(key)}" data-f="en" value="${esc(o.en)}" maxlength="40" aria-label="${esc(both('英文名稱','English name')+' '+key)}"></td>
     <td class="num">${orgUse(kind,key)}</td>`;
   const titleDepts=(k,o)=>(o.depts=o.depts||[], `<td>${Object.entries(DEPTS).filter(([d,v])=>!v.off||o.depts.includes(d)).map(([d,v])=>{
       const on=o.depts.includes(d), used=STAFF.some(x=>x.title===k&&x.dept===d);
@@ -1901,7 +1900,6 @@ function orgCfgCard(){
   const facUse=f=>STAFF.filter(x=>facOfPerson(x)===f).length;
   const facRows=facAll().map(f=>`<tr><td class="mono">${f.id}</td><td class="mono">${esc(unit(f.oid).zh)}</td>
       <td><input data-orgfac="${f.id}" data-f="zh" value="${esc(f.zh)}" maxlength="40" lang="zh-Hant" aria-label="${esc(both('機構中文名稱','Facility name')+' '+f.id)}"></td>
-      <td><input data-orgfac="${f.id}" data-f="en" value="${esc(f.en)}" maxlength="80" aria-label="${esc(both('機構英文名稱','Facility English name')+' '+f.id)}"></td>
       <td><input data-orgfac="${f.id}" data-f="place" value="${esc(f.place||'')}" maxlength="20" lang="zh-Hant" placeholder="${esc(both('地點待補','place TBD'))}" aria-label="${esc(both('地點','Place')+' '+f.id)}"></td>
       <td class="num">${facUse(f)}</td>
       <td>${Object.entries(DEPTS).filter(([d,v])=>!v.off||facDepts(f).includes(d)).map(([d,v])=>{
@@ -1915,16 +1913,15 @@ function orgCfgCard(){
   const flagCols=Object.entries(TITLE_FLAGS);
   const add=k=>`<form class="frm" data-orgadd="${k}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px">
       <div><label>${esc(both('新增'+orgKinds[k].zh,'Add '+orgKinds[k].en))}</label><input name="zh" required maxlength="20" lang="zh-Hant" placeholder="${esc(both('中文名稱','Chinese name'))}"></div>
-      <div><input name="en" maxlength="40" placeholder="${esc(both('英文名稱（選填）','English name (optional)'))}"></div>
       <div><button class="btn mini" type="submit">${esc(both('新增','Add'))}</button></div></form>`;
   return `<section class="card" id="orgCfg"><div class="card-h"><h2>${esc(both('組織架構設定','Organisation settings'))}</h2><span class="chip acc">${esc(both('連動所有下拉選單','Drives every dropdown'))}</span></div>
     <div class="card-b" style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px">
       <div class="note">${esc(both('部門、職稱與單位名稱只在這裡維護。改了之後，所有表單與頁面裡的「部門／職稱／單位」下拉選單（新增員工、組織圖篩選、報表篩選等）會自動同步，不用到處去改。停用的項目不再出現在下拉選單，已經在用的人照舊顯示。示範站重新整理會還原，正式版會存在資料庫。','Department, title and unit names are maintained only here. After a change every dropdown for department / title / unit across the forms and pages (add employee, org chart filter, report filters…) updates by itself. Retired items disappear from dropdowns while the people already using them are unchanged. The demo resets on reload; the real version keeps this in the database.'))}</div>
-      <div><div class="eyebrow">${esc(both('職稱','Titles'))} · ${Object.keys(TITLES).length}</div><div class="tablewrap" style="max-height:300px;overflow:auto"><table class="todotbl">${head('title')}<tbody>${listRows('title',TITLES)}</tbody></table></div>${add('title')}</div>
-      <div><div class="eyebrow">${esc(both('部門','Departments'))} · ${Object.keys(DEPTS).length}</div><div class="tablewrap"><table class="todotbl">${head('dept')}<tbody>${listRows('dept',DEPTS)}</tbody></table></div>${add('dept')}</div>
-      <div><div class="eyebrow">${esc(both('單位（公司）與旗下部門','Units and their departments'))}</div><div class="tablewrap"><table class="todotbl">${head('unit')}<tbody>${unitRows}</tbody></table></div></div>
+      <div><div class="eyebrow">${esc(both('職稱','Titles'))} · ${Object.keys(TITLES).length}</div><div class="tablewrap" style="max-height:300px;overflow:auto"><table class="todotbl" data-filterable="org-title" data-filterdd>${head('title')}<tbody>${listRows('title',TITLES)}</tbody></table></div>${add('title')}</div>
+      <div><div class="eyebrow">${esc(both('部門','Departments'))} · ${Object.keys(DEPTS).length}</div><div class="tablewrap"><table class="todotbl" data-filterable="org-dept" data-filterdd>${head('dept')}<tbody>${listRows('dept',DEPTS)}</tbody></table></div>${add('dept')}</div>
+      <div><div class="eyebrow">${esc(both('單位（公司）與旗下部門','Units and their departments'))}</div><div class="tablewrap"><table class="todotbl" data-filterable="org-unit" data-filterdd>${head('unit')}<tbody>${unitRows}</tbody></table></div></div>
       <div><div class="eyebrow">${esc(both('機構／地點與旗下部門（組織圖、新增員工的機構選單都從這裡來）','Facilities, places and their departments (drives the org chart and the facility dropdown)'))} · ${facAll().length}</div>
-        <div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('代號','Code')}</th><th>${bi('所屬公司','Company')}</th><th>${bi('機構全名','Name')}</th><th>${bi('英文名稱','English name')}</th><th>${bi('地點','Place')}</th><th>${bi('使用中','In use')}</th><th>${bi('旗下部門','Departments')}</th></tr></thead><tbody>${facRows}</tbody></table></div>${facAdd}
+        <div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('代號','Code')}</th><th>${bi('所屬公司','Company')}</th><th>${bi('機構全名','Name')}</th><th>${bi('地點','Place')}</th><th>${bi('使用中','In use')}</th><th>${bi('旗下部門','Departments')}</th></tr></thead><tbody>${facRows}</tbody></table></div>${facAdd}
         <div class="legend">${esc(both('機構的部門有人在用就不能拿掉；地點空白代表需求端還沒提供，請人資補上。公司旗下的部門由各機構自動彙整。','A department with people in it cannot be removed; an empty place means the requester side has not given it yet. A company’s departments roll up from its facilities.'))}</div>
         <div class="legend">${esc(both('單位的代號與資料範圍、員工編號前綴綁在一起，目前只能改名稱與旗下部門；新增單位之後再做。各職稱需要哪些權限，仍在「權限與設定」的職稱對照表設定；新增的職稱在設定前先當一般員工。','A unit’s code is tied to data scope and the employee-number prefix, so only names and departments can change for now; adding units comes later. What each title may do is still set in the title permission matrix; a new title acts as a regular employee until set.'))}</div></div>
     </div></div></section>`;
@@ -2600,6 +2597,28 @@ document.addEventListener('change',e=>{
   const f=i.files&&i.files[0]; if(!f) return;
   if(!UP_OK.includes(upExt(f.name)) && !/^image\//.test(f.type||'')){ i.value=''; toast(both('不接受 .'+upExt(f.name)+' 檔。','.'+upExt(f.name)+' files are not accepted. ')+upHint()); }
 },true);
+/* 可多選、可逐一移除的附件（請假單用）：選到的檔案先暫存在這裡，列在輸入框下面，每個檔案有「移除」；示範只記檔名，不會真的保存檔案 */
+const UP_MAX_FILES=5, UPSTAGE={};
+const multiFile=name=>`<div class="mfile" data-mfile="${name}"><input type="file" data-upm="${name}" accept="${UP_ACCEPT}" multiple aria-label="${esc(both('選擇附件（可一次選多個）','Choose attachments (several at once)'))}"><ul class="mflist" data-mflist="${name}" style="list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px"></ul><div class="uphint muted">${esc(upHint())} ${esc(both('一次可選多個檔案，最多 '+UP_MAX_FILES+' 個；選錯的可以按「移除」。','You can pick several files at once, up to '+UP_MAX_FILES+'; press Remove to drop one.'))}</div></div>`;
+function mfRender(name){
+  const ul=document.querySelector(`[data-mflist="${name}"]`); if(!ul) return;
+  ul.innerHTML=(UPSTAGE[name]||[]).map((f,i)=>`<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip">📎 ${esc(f.name)}</span><span class="muted mono" style="font-size:12px">${Math.max(1,Math.round(f.size/1024))} KB</span><button type="button" class="btn ghost mini" data-mfdel="${name}:${i}" aria-label="${esc(both('移除 ','Remove ')+f.name)}">${esc(both('移除','Remove'))}</button></li>`).join('');
+}
+document.addEventListener('change',e=>{
+  const i=e.target; if(!(i&&i.matches&&i.matches('input[type=file][data-upm]'))) return;
+  const name=i.dataset.upm, list=UPSTAGE[name]=UPSTAGE[name]||[], bad=[]; let full=false;
+  for(const f of [...i.files]){
+    if(!UP_OK.includes(upExt(f.name)) && !/^image\//.test(f.type||'')){ bad.push('.'+upExt(f.name)); continue; }
+    if(list.some(x=>x.name===f.name&&x.size===f.size)) continue;
+    if(list.length>=UP_MAX_FILES){ full=true; break; }
+    list.push(f);
+  }
+  i.value=''; mfRender(name);
+  if(bad.length) toast(both('不接受 '+bad.join('、')+' 檔。','Not accepted: '+bad.join(', ')+'. ')+upHint());
+  else if(full) toast(both('附件最多 '+UP_MAX_FILES+' 個','At most '+UP_MAX_FILES+' attachments'));
+},true);
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-mfdel]'); if(!b) return; const [name,idx]=b.dataset.mfdel.split(':'); (UPSTAGE[name]||[]).splice(+idx,1); mfRender(name); });
+const fileChips=x=>(x.files&&x.files.length?x.files:(x.file?[x.file]:[])).map(n=>` <span class="chip">📎 ${esc(n)}</span>`).join('');
 const fld = (zh,en,name,type='text',extra='') => type==='file'
   ? `<div><label>${esc(both(zh,en))}</label>${fileInput(name,extra.replace(/accept="[^"]*"/,''))}</div>`
   : `<div><label>${esc(both(zh,en))}</label><input name="${name}" type="${type}" ${extra}></div>`;
@@ -3091,7 +3110,7 @@ function myFix(){
 }
 
 function myLeave(){
-  const bal=leaveBalance(me().id), rot=rotates(me()), slots=rot?FULL_SLOTS:HALF_SLOTS;
+  const bal=leaveBalance(me().id), rot=rotates(me()), slots=FULL_SLOTS;   // 起訖時間一律可選 00:00–24:00（不再只有 08:00–17:00）；時數仍只算上班時段
   const d=state.leaveDraft||{type:'annual',from:ymd(TODAY),fromT:SHIFT.start,to:ymd(TODAY),toT:SHIFT.end};
   return `
   <section class="card">
@@ -3119,7 +3138,7 @@ function myLeave(){
         ${rot?`<div><label>${esc(both('開始日班別','Shift on start date'))}</label><div class="calc" id="leaveShift"></div></div>`:''}
       </div>
       <div><label>${esc(both('事由','Reason'))}</label><textarea name="reason" required></textarea></div>
-      <div><label>${esc(both('附件（選填，例如診斷證明、結婚證明）','Attachment (optional, e.g. medical or marriage certificate)'))}</label>${fileInput('file')}</div>
+      <div><label>${esc(both('附件（選填，例如診斷證明、結婚證明）','Attachment (optional, e.g. medical or marriage certificate)'))}</label>${multiFile('leave')}</div>
       <div><button type="submit" class="btn">${esc(both('送出請假','Submit leave'))}</button></div>
     </form>
   </section>`;
@@ -3299,6 +3318,7 @@ BINDERS['hr:mylog']=function(){
 
   const lf=document.getElementById('leaveForm');
   if(lf){
+    mfRender('leave');
     const calc=()=>{
       const fd=new FormData(lf), h=leaveHours(fd.get('from'),fd.get('fromT'),fd.get('to'),fd.get('toT'),u.id);
       const b=leaveBalance(u.id).find(x=>x.k===fd.get('type'));
@@ -3330,8 +3350,8 @@ BINDERS['hr:mylog']=function(){
         toast(both('和假單 '+clash.id+'（'+w+'）時間重疊；要改請先把那張抽單','Overlaps leave '+clash.id+' ('+w+'); withdraw that one first to change it')); return; }
       const r=mkLeave(nextId('L',LEAVE), u.id, fd.get('type'), fd.get('from'), fd.get('fromT'), fd.get('to'), fd.get('toT'),
         ymd(TODAY), 'pending', {zh:fd.get('reason'),en:fd.get('reason')});
-      const up=fd.get('file'); if(up&&up.name) r.file=up.name;     // 只記檔名（示範；要等雲端儲存串接才會真正保存檔案）
-      LEAVE.push(r); state.leaveDraft=null;
+      const ups=(UPSTAGE.leave||[]).map(f=>f.name); if(ups.length){ r.files=ups; r.file=ups[0]; }     // 只記檔名（示範；要等雲端儲存串接才會真正保存檔案）
+      UPSTAGE.leave=[]; LEAVE.push(r); state.leaveDraft=null;
       toast(both(r.id+' 已送出請假 '+fmtDH(r.hours), r.id+' submitted: '+fmtDH(r.hours)+' leave')); goTrack();
     };
   }
@@ -3441,11 +3461,18 @@ function reqInfo(x){
     when:`${x.date} ${x.start}–${x.end}`, h:x.hours};
   if(PUNCH_FIX.includes(x)) return {form:{zh:'忘刷申請單',en:'Missed punch'}, what:both(PUNCH_KIND[x.kind].zh,PUNCH_KIND[x.kind].en),
     when:`${x.date} ${x.time}`, h:null};
+  if(typeof BIZ_REQ!=='undefined' && BIZ_REQ.includes(x)){ const k=BIZ_KINDS[x.kind];
+    return {form:{zh:k.zh,en:k.en}, what:[x.f.who||x.f.dest||x.f.note||'', x.amount?'NT$'+Math.round(x.amount).toLocaleString('en-US'):''].filter(Boolean).join('・'),
+      when:x.f.from?x.f.from+(x.f.to&&x.f.to!==x.f.from?' → '+x.f.to:''):x.filed, h:null}; }
   const k=FORM_KINDS[x.kind];
   return {form:{zh:k.zh,en:k.en}, what:L(x.what),
     when:x.date+(x.to&&x.to!==x.date?' → '+x.to:'')+(x.fromT?' '+x.fromT+'–'+x.toT:''), h:x.hours??null};
 }
 const allReqs = () => [...LEAVE,...OT_REQ,...PUNCH_FIX,...FORMS];
+/* 表單追蹤要列出自己所有的單：請假、加班、補打卡、其他表單，加上簽核申請單（報價單、出差申請、零佣金申請） */
+const trackItems = () => [...myReqs(), ...(typeof BIZ_REQ!=='undefined'?BIZ_REQ.filter(x=>x.emp===me().id):[])];
+const trkStatus = x => (typeof BIZ_REQ!=='undefined'&&BIZ_REQ.includes(x)) ? BIZ_STATUS[x.status] : LEAVE_STATUS[x.status];
+const trkChip = x => { const o=trkStatus(x); return `<span class="chip ${o.cls}">${esc(both(o.zh,o.en))}</span>`; };
 const myReqs = () => allReqs().filter(x=>x.emp===me().id).sort((a,b)=>b.filed.localeCompare(a.filed)||b.id.localeCompare(a.id));
 /* 目前身分可簽核的表單：規則同「請假審核」，不可簽自己的單 */
 function deskToSign(){
@@ -3459,6 +3486,24 @@ function mySubs(){
   const under=id=>STAFF.filter(s=>s.mgr===id).flatMap(s=>[s,...under(s.id)]);
   return under(me().id).filter(s=>inScope(s.unit));
 }
+/* 表單追蹤的篩選與排序：表單類型、狀態、排序（申請日或內容日期，近到遠／遠到近）；只改畫面顯示 */
+const TRK_SORTS={'filed-desc':{zh:'申請日：新到舊',en:'Filed: newest first'},'filed-asc':{zh:'申請日：舊到新',en:'Filed: oldest first'},'when-desc':{zh:'內容日期：近到遠',en:'Date: latest first'},'when-asc':{zh:'內容日期：遠到近',en:'Date: earliest first'}};
+function trackBlock(list){
+  const F=state.trackF||(state.trackF={form:'',status:'',sort:'filed-desc'}), formOf=x=>reqInfo(x).form;
+  const forms=[...new Map(list.map(x=>[formOf(x).zh,formOf(x)])).values()], sts=[...new Map(list.map(x=>[trkStatus(x).zh,trkStatus(x)])).values()];
+  if(F.form&&!forms.some(f=>f.zh===F.form)) F.form=''; if(F.status&&!sts.some(o=>o.zh===F.status)) F.status='';
+  const whenOf=x=>reqInfo(x).when.slice(0,10), cmp={'filed-desc':(a,b)=>b.filed.localeCompare(a.filed)||b.id.localeCompare(a.id),'filed-asc':(a,b)=>a.filed.localeCompare(b.filed)||a.id.localeCompare(b.id),
+    'when-desc':(a,b)=>whenOf(b).localeCompare(whenOf(a))||b.id.localeCompare(a.id),'when-asc':(a,b)=>whenOf(a).localeCompare(whenOf(b))||a.id.localeCompare(b.id)}[F.sort]||((a,b)=>0);
+  const shown=list.filter(x=>(!F.form||formOf(x).zh===F.form)&&(!F.status||trkStatus(x).zh===F.status)).sort(cmp);
+  const opt=(v,t,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
+  return `<div class="trkbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;padding:10px 14px">
+      <div><label for="trkForm">${esc(both('表單類型','Form type'))}</label><select id="trkForm" data-trkf="form">${opt('',both('全部','All'),F.form)}${forms.map(f=>opt(f.zh,both(f.zh,f.en),F.form)).join('')}</select></div>
+      <div><label for="trkStatus">${esc(both('狀態','Status'))}</label><select id="trkStatus" data-trkf="status">${opt('',both('全部','All'),F.status)}${sts.map(o=>opt(o.zh,both(o.zh,o.en),F.status)).join('')}</select></div>
+      <div><label for="trkSort">${esc(both('排序','Sort'))}</label><select id="trkSort" data-trkf="sort">${Object.entries(TRK_SORTS).map(([k,v])=>opt(k,both(v.zh,v.en),F.sort)).join('')}</select></div>
+      <div class="muted" style="font-size:12.5px" id="trkCount">${esc(both('顯示 '+shown.length+' / '+list.length+' 筆','Showing '+shown.length+' of '+list.length))}</div></div>
+    ${shown.length?trackTable(shown):`<div class="empty">${esc(both('沒有符合篩選的申請','No requests match the filters'))}</div>`}`;
+}
+document.addEventListener('change',e=>{ const t=e.target; if(t&&t.matches&&t.matches('[data-trkf]')){ (state.trackF||(state.trackF={form:'',status:'',sort:'filed-desc'}))[t.dataset.trkf]=t.value; render(); } });
 function trackTable(list, withdraw=true){
   return `<div class="tablewrap"><table>
     <thead><tr><th>${bi('單號','No.')}</th><th>${bi('表單','Form')}</th><th>${bi('內容','Item')}</th><th>${bi('時間','When')}</th>
@@ -3466,7 +3511,7 @@ function trackTable(list, withdraw=true){
     <tbody>${list.map(x=>{ const q=reqInfo(x); return `<tr>
       <td class="mono">${x.id}</td><td>${esc(both(q.form.zh,q.form.en))}</td><td style="white-space:normal">${esc(q.what)}</td>
       <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtH(q.h)}</td>
-      <td class="mono">${x.filed}</td><td>${statusChip(x.status)}</td>
+      <td class="mono">${x.filed}</td><td>${trkChip(x)}</td>
       ${withdraw?`<td>${OPEN_ST.includes(x.status)&&x.emp===me().id?`<button class="btn ghost mini" data-withdraw="${x.id}">${esc(both('抽單','Withdraw'))}</button>`:''}</td>`:''}
     </tr>`; }).join('')}</tbody></table></div>`;
 }
@@ -3647,7 +3692,7 @@ function viewDeskHome(){
 function deskCommonBind(){
   document.querySelectorAll('[data-goform]').forEach(b=>b.onclick=()=>{ state.deskForm=b.dataset.goform; state.module='desk'; state.tab='forms'; render(); });
   document.querySelectorAll('[data-withdraw]').forEach(b=>b.onclick=()=>{
-    const x=allReqs().find(r=>r.id===b.dataset.withdraw);
+    const x=allReqs().find(r=>r.id===b.dataset.withdraw)||(typeof BIZ_REQ!=='undefined'&&BIZ_REQ.find(r=>r.id===b.dataset.withdraw));
     if(!x || x.emp!==me().id || !OPEN_ST.includes(x.status)) return;
     x.status='withdrawn'; toast(both(x.id+' 已抽單', x.id+' withdrawn')); render();
   });
@@ -3773,7 +3818,7 @@ function deskSign(){
         <td class="mono">${x.id}</td><td>${esc(empName(p.id))} <span class="muted" style="font-size:11px">${esc(L(TITLES[p.title]))}</span></td>
         <td>${esc(both(q.form.zh,q.form.en))}</td><td style="white-space:normal">${esc(q.what)}</td>
         <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtH(q.h)}</td><td>${statusChip(x.status)}</td>
-        <td class="muted" style="white-space:normal;max-width:200px">${esc(L(x.note)||'—')}${x.file?` <span class="chip">📎 ${esc(x.file)}</span>`:''}</td>
+        <td class="muted" style="white-space:normal;max-width:200px">${esc(L(x.note)||'—')}${fileChips(x)}</td>
         <td style="display:flex;gap:6px">${deskAction(x)}</td></tr>`; }).join('')}</tbody></table></div>
       <div class="legend">${esc(both('與「人事系統 › 請假審核」同一流程：主管核准 → 人資複核 → 生效。','Same flow as HR › Leave approvals: director approves → HR countersigns → effective.'))}</div>`
     : doneBox('太好了！您目前沒有待處理事項','All clear — nothing is waiting for you')}</section>`;
@@ -3799,7 +3844,7 @@ function viewDeskForms(){
     cert:()=>deskDocForm('cert'), inscert:()=>deskDocForm('inscert'),
     track:()=>`<section class="card"><div class="card-h"><h2>${esc(both('表單追蹤','Track my forms'))}</h2>
       <span class="en">${esc(both('審核中的表單可抽單','Forms still in review can be withdrawn'))}</span></div>
-      ${myReqs().length?trackTable(myReqs()):doneBox('您目前沒有申請任何的表單','You have not filed any forms')}</section>`,
+      ${trackItems().length?trackBlock(trackItems()):doneBox('您目前沒有申請任何的表單','You have not filed any forms')}</section>`,
     sign:deskSign, notify:deskNotify
   }[cur];
   return `<div class="deskwrap">${deskMenu(groups,cur,'dform')}<div class="grid">${body()}</div></div>`;
@@ -4652,7 +4697,7 @@ function viewLeave(){
           <td class="mono">${l.from} ${l.fromT} → ${l.to!==l.from?l.to+' ':''}${l.toT}</td>
           <td class="num">${fmtDH(l.hours)}</td>
           <td>${statusChip(l.status)}</td>
-          <td class="muted" style="white-space:normal;max-width:200px">${esc(L(l.note)||'—')}${l.file?` <span class="chip">📎 ${esc(l.file)}</span>`:''}</td>
+          <td class="muted" style="white-space:normal;max-width:200px">${esc(L(l.note)||'—')}${fileChips(l)}</td>
           <td style="display:flex;gap:6px">${rowAction(l)}</td>
         </tr>`).join('')}</tbody></table></div>
       ${list.length?'':empty}
@@ -4740,8 +4785,9 @@ function bindTableFilters(){
       const label=th.textContent.replace(/\s+/g,' ').trim();
       if(th.hasAttribute('data-nofilter')||!label) return;
       const vals=[...new Set(rows.map(r=>txt(r,i)))].filter(Boolean).sort();
+      if(tb.hasAttribute('data-filterdd') && vals.length<2) return;                  // 下拉模式：只有一種值就沒有東西可篩
       let el;
-      if(vals.length>1 && vals.length<=8 && vals.every(v=>v.length<=14)){
+      if(vals.length>1 && (tb.hasAttribute('data-filterdd') || (vals.length<=8 && vals.every(v=>v.length<=14)))){
         el=document.createElement('select'); el.innerHTML='<option value="">'+esc(both('全部','All'))+'</option>'+vals.map(v=>'<option>'+esc(v)+'</option>').join('');
       } else { el=document.createElement('input'); el.type='search'; el.placeholder=both('篩選','Filter'); el.style.cssText='width:100%;min-width:70px'; }
       el.dataset.tfcol=i; el.setAttribute('aria-label',both('篩選','Filter')+' '+label); el.value=F[i]||'';
@@ -6090,7 +6136,8 @@ BINDERS['desk:biz']=function(){
     fm.addEventListener('input',prev); prev();
     fm.onsubmit=e=>{ e.preventDefault(); const fd=new FormData(fm), f={}; BIZ_KINDS[fm.dataset.kind].fields.forEach(x=>{ f[x.k]=String(fd.get(x.k)||'').trim(); });
       if(f.from&&f.to&&f.to<f.from){ toast(both('返回日不能早於出發日','The return date cannot be before the departure date')); return; }
-      const r=bizFile(fm.dataset.kind,f); state.bizNew=null; ok(r.id+' 已送出'+(r.status==='pending'?'，等待第 1 層簽核':'（最上層，直接核准）'), r.id+' submitted'); };
+      const r=bizFile(fm.dataset.kind,f); state.bizNew=null; state.deskForm='track'; state.tab='forms';     // 和其他表單一樣：送出後跳到「表單追蹤」
+      ok(r.id+' 已送出'+(r.status==='pending'?'，等待第 1 層簽核':'（最上層，直接核准）'), r.id+' submitted'); };
   }
   document.querySelectorAll('[data-bizact]').forEach(b=>b.onclick=()=>{ const [id,act]=b.dataset.bizact.split(':'), n=document.querySelector(`[data-biznote="${id}"]`);
     const res=bizAct(id,act,(n&&n.value||'').trim()); if(res.err){ toast(res.err); return; }

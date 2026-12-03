@@ -1817,6 +1817,45 @@ test.describe('CSV exports', () => {
     expect(pos).toEqual(['sticky', 'sticky']);
   });
 
+  test('leave: several attachments can be added, each one removed, bad types refused; times run 00:00–24:00 for everyone; the track table filters and sorts', async ({ page }) => {
+    await openPortal(page); await setRole(page, 'employee');
+    await go(page, 'desk', 'forms'); await page.click('[data-dform="leave"]');
+    const pdf = n => ({ name: n, mimeType: 'application/pdf', buffer: Buffer.from('demo ' + n) }), items = page.locator('[data-mflist="leave"] li');
+    // 起訖時間：非輪班人員也有 00:00–24:00 全部選項
+    const slots = await page.locator('#leaveForm select[name="fromT"] option').evaluateAll(os => os.map(o => o.value));
+    expect([slots[0], slots[slots.length - 1], slots.length]).toEqual(['00:00', '24:00', 49]);
+    await page.selectOption('#leaveForm select[name="fromT"]', '00:00'); await page.selectOption('#leaveForm select[name="toT"]', '24:00');
+    // 多個附件、逐一移除
+    await page.setInputFiles('#leaveForm input[data-upm="leave"]', [pdf('診斷證明.pdf'), pdf('收據.pdf')]);
+    await expect(items).toHaveCount(2); await expect(items.first()).toContainText('診斷證明.pdf');
+    await page.setInputFiles('#leaveForm input[data-upm="leave"]', [pdf('結婚證明.pdf'), pdf('收據.pdf')]);              // 再加：重複的不會加兩次
+    await expect(items).toHaveCount(3);
+    await page.locator('[data-mfdel="leave:1"]').click(); await expect(items).toHaveCount(2); await expect(page.locator('[data-mflist="leave"]')).not.toContainText('收據.pdf');
+    await page.setInputFiles('#leaveForm input[data-upm="leave"]', { name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
+    await expect(page.locator('.toast')).toContainText('不接受'); await expect(items).toHaveCount(2);                       // 不接受的類型不會加進去
+    await page.setInputFiles('#leaveForm input[data-upm="leave"]', ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf'].map(pdf)); await expect(items).toHaveCount(5);   // 最多 5 個
+    await expect(page.locator('.toast')).toContainText('最多 5 個');
+    await page.locator('[data-mfdel="leave:4"]').click(); await page.locator('[data-mfdel="leave:3"]').click(); await expect(items).toHaveCount(3);
+    await page.fill('#leaveForm textarea[name="reason"]', '看診'); await page.click('#leaveForm button[type="submit"]');
+    await expect(page.locator('[data-dform="track"]')).toHaveAttribute('aria-current', 'true');
+    const mine = await page.evaluate(() => LEAVE.filter(l => l.emp === me().id).sort((a, b) => b.id.localeCompare(a.id))[0]);
+    expect(mine.files).toEqual(['診斷證明.pdf', '結婚證明.pdf', 'a.pdf']); expect(mine.file).toBe('診斷證明.pdf');
+    await page.evaluate(() => { UPSTAGE.leave = []; });
+    // 表單追蹤：篩選與排序
+    const ids = async () => page.locator('#view tbody tr td.mono:first-child').allTextContents();
+    const all = await ids(); expect(all.length).toBeGreaterThan(2);
+    const formOpts = await page.locator('#trkForm option').allTextContents(); expect(formOpts[0]).toContain('全部'); expect(formOpts.join()).toContain('請假');
+    await page.selectOption('#trkForm', '請假單'); const onlyLeave = await ids(); expect(onlyLeave.every(i => i.startsWith('L'))).toBe(true);
+    await expect(page.locator('#trkCount')).toContainText(`顯示 ${onlyLeave.length} /`);
+    const st = await page.locator('#trkStatus option').evaluateAll(os => os.map(o => o.value)); expect(st[0]).toBe('');
+    await page.selectOption('#trkStatus', st[1]); const filtered = await ids(); const want = await page.evaluate(s => myReqs().filter(x => LEAVE.includes(x) && LEAVE_STATUS[x.status].zh === s).length, st[1]); expect(filtered.length).toBe(want);
+    await page.selectOption('#trkStatus', ''); await page.selectOption('#trkForm', '');
+    await page.selectOption('#trkSort', 'filed-asc'); const filedAsc = await page.locator('#view tbody tr td:nth-child(6)').allTextContents(); expect(filedAsc).toEqual([...filedAsc].sort());
+    await page.selectOption('#trkSort', 'filed-desc'); const filedDesc = await page.locator('#view tbody tr td:nth-child(6)').allTextContents(); expect(filedDesc).toEqual([...filedDesc].sort().reverse());
+    await page.selectOption('#trkSort', 'when-asc'); const whenAsc = (await page.locator('#view tbody tr td:nth-child(4)').allTextContents()).map(x => x.trim().slice(0, 10)); expect(whenAsc).toEqual([...whenAsc].sort());
+    await page.selectOption('#trkSort', 'when-desc'); const whenDesc = (await page.locator('#view tbody tr td:nth-child(4)').allTextContents()).map(x => x.trim().slice(0, 10)); expect(whenDesc).toEqual([...whenDesc].sort().reverse());
+  });
+
   test('10/14 changes: leave attachment, custom certificate months, no personal work log', async ({ page }) => {
     await openPortal(page);
     await setRole(page, 'employee');
@@ -1824,7 +1863,7 @@ test.describe('CSV exports', () => {
     await go(page, 'desk', 'forms');
     await page.click('[data-dform="leave"]');
     await page.fill('#leaveForm textarea[name="reason"]', '看診');
-    await page.setInputFiles('#leaveForm input[name="file"]', { name: '診斷證明.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
+    await page.setInputFiles('#leaveForm input[data-upm="leave"]', { name: '診斷證明.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
     await page.click('#leaveForm button[type="submit"]');
     await setRole(page, 'hr');
     await go(page, 'hr', 'leave');
@@ -2528,7 +2567,8 @@ test.describe('Formal org chart layout, upload formats, version and revision dat
     await openPortal(page);
     await setRole(page, 'employee');
     await go(page, 'desk', 'forms');
-    const input = page.locator('input[type=file][data-up]').first();
+    await page.click('[data-dform="leave"]');
+    const input = page.locator('input[type=file][data-upm="leave"]');
     await expect(input).toHaveAttribute('accept', /\.heic/);
     for (const e of ['.pdf', '.png', '.jpg', '.docx', '.xlsx']) await expect(input).toHaveAttribute('accept', new RegExp(e.replace('.', '\\.')));
     await expect(page.locator('.uphint').first()).toContainText('HEIC');
@@ -2536,9 +2576,9 @@ test.describe('Formal org chart layout, upload formats, version and revision dat
     await expect(page.locator('.uphint').first()).toContainText('大小上限待決定');
     await input.setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
     await expect(page.locator('.toast')).toContainText('不接受 .exe');
-    expect(await input.evaluate(i => i.files.length)).toBe(0);
+    await expect(page.locator('[data-mflist="leave"] li')).toHaveCount(0);
     await input.setInputFiles({ name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('x') });
-    expect(await input.evaluate(i => i.files.length)).toBe(1);                         // iPhone 照片可以選
+    await expect(page.locator('[data-mflist="leave"] li')).toHaveCount(1);              // iPhone 照片可以選
   });
   test('the 仁寶 import says it reads only .xlsx and explains other formats', async ({ page }) => {
     await openPortal(page);
@@ -3777,12 +3817,45 @@ test.describe('Permission matrix and titles are linked (3 Dec)', () => {
   });
 });
 
+/* 12/3：簽核申請單送出後也跳到「表單追蹤」，並列在追蹤表裡可篩選、可抽單 */
+test('approval forms: submitting jumps to 表單追蹤, the request is listed there and can be withdrawn', async ({ page }) => {
+  await openPortal(page); await setRole(page, 'employee');
+  await go(page, 'desk', 'biz');
+  await page.click('[data-biznew="trip2"]');
+  await page.fill('#bizForm [name="dest"]', '台北'); await page.fill('#bizForm [name="amount"]', '1000'); await page.fill('#bizForm [name="note"]', '開會');
+  await page.click('#bizForm button[type="submit"]');
+  await expect(page.locator('[data-dform="track"]')).toHaveAttribute('aria-current', 'true');       // 和請假、加班、補打卡等一樣跳到表單追蹤
+  await expect(page.locator('#view')).toContainText('出差申請');
+  await page.selectOption('#trkForm', '出差申請');
+  await expect(page.locator('#trkCount')).toContainText('1');
+  const wd = page.locator('[data-withdraw^="BZ"], [data-withdraw^="T"], [data-withdraw]').first();
+  await wd.click();
+  await expect(page.locator('#view')).toContainText('已抽單');
+});
+
 /* 11/19 會議：組織架構設定連動所有部門／職稱／單位下拉選單 */
 test.describe('11/19 meeting: org settings drive every department / title / unit dropdown', () => {
   const openOrg = async (page, role) => { await openPortal(page); await setRole(page, role); await go(page, 'ann', 'orgcfg'); };
   const cfgIn = (page, kind, key, f) => page.locator(`[data-orgcfg="${kind}"][data-key="${key}"][data-f="${f}"]`);
   const openAddEmp = async page => { await go(page, 'hr', 'emp'); await page.click('[data-newemp]'); };
   const opts = (page, sel) => page.locator(`${sel} option`).allTextContents();
+
+  test('no English-name column; the title table’s second column is 身份; filters are dropdowns of existing values', async ({ page }) => {
+    await openOrg(page, 'hr');
+    await expect(page.locator('#orgCfg')).not.toContainText('英文名稱');
+    await expect(page.locator('#orgCfg [data-f="en"], #orgCfg [data-orgfac][data-f="en"], #orgCfg [name="en"]')).toHaveCount(0);
+    const heads = await page.locator('#orgCfg table').first().locator('thead tr').first().locator('th').allTextContents();
+    expect(heads[1]).toContain('身份');
+    const f = page.locator('#orgCfg select[data-tfcol="1"]').first();                               // 身份欄的篩選是下拉
+    await expect(f).toBeVisible();
+    await expect(page.locator('#orgCfg input[type="search"]')).toHaveCount(0);                        // 沒有要自己打字的篩選框
+    const n0 = await page.locator('#orgCfg table').first().locator('tbody tr:visible').count();
+    await f.selectOption({ index: 1 });
+    expect(await page.locator('#orgCfg table').first().locator('tbody tr:visible').count()).toBeLessThan(n0);
+    // 新增職稱只要中文名稱
+    await page.fill('[data-orgadd="title"] [name="zh"]', '測試身份'); await page.click('[data-orgadd="title"] button');
+    await expect(page.locator('#orgCfg input[value="測試身份"]')).toHaveCount(1);
+  });
 
   test('only HR and the system administrator can edit; everyone else only sees the chart', async ({ page }) => {
     await openPortal(page);
@@ -4396,6 +4469,8 @@ test.describe('10/20 meeting: approval forms go up the chart level by level', ()
     await page.click(`[data-biznew="${kind}"]`);
     for (const [k, v] of Object.entries(fields)) await page.fill(`#bizForm [name="${k}"]`, v);
     await page.click('#bizForm button[type="submit"]');
+    await expect(page.locator('[data-dform="track"]')).toHaveAttribute('aria-current', 'true');   // 送出後跳到表單追蹤
+    await go(page, 'desk', 'biz');                                                                 // 其餘檢查回到簽核申請單頁
   };
   const trip = { dest: '台北市', note: '外部會議', amount: '3000' };
   const toSignIds = page => page.locator('[data-bizact$=":ok"]').evaluateAll(els => els.map(e => e.dataset.bizact.split(':')[0]));
@@ -4999,7 +5074,7 @@ test.describe('every long table can be filtered, and phone tap targets are big e
     await openPortal(page); await setRole(page, 'hr'); await go(page, 'ann', 'orgcfg');
     const t = page.locator('table:has(tr.filters)').first(), total = await t.locator('tbody tr').count();
     const name = await t.locator('tbody tr').first().locator('input').first().inputValue();       // 名稱放在輸入框裡
-    await t.locator('[data-tfcol="1"]').fill(name);
+    await t.locator('[data-tfcol="1"]').selectOption(name);                                     // 組織架構設定的篩選是下拉選單
     const shown = await t.locator('tbody tr:not([hidden])').count();
     expect(shown).toBeGreaterThan(0); expect(shown).toBeLessThan(total);
   });
@@ -5213,7 +5288,7 @@ test.describe('click a column header to sort', () => {
 
   test('columns made of buttons or checkboxes are not sortable (even without a no-filter mark)', async ({ page }) => {
     await openPortal(page); await setRole(page, 'admin'); await go(page, 'ann', 'orgcfg');
-    const info = await page.evaluate(() => { const tb = [...document.querySelectorAll('#view table')].find(x => /^auto:ann:orgcfg/.test(x.dataset.sortid || '')); const rows = [...tb.tBodies[0].rows]; const hs = [...tb.tHead.rows[0].cells];
+    const info = await page.evaluate(() => { const tb = [...document.querySelectorAll('#view table')].find(x => /^(auto:ann:orgcfg|org-)/.test(x.dataset.sortid || '')); const rows = [...tb.tBodies[0].rows]; const hs = [...tb.tHead.rows[0].cells];
       const btn = hs.map((h, i) => rows.filter(r => r.cells[i] && r.cells[i].querySelector('button,input[type=checkbox]')).length > rows.length / 2);
       return { btnSortable: hs.filter((h, i) => btn[i] && h.classList.contains('sortable')).length, btnCols: btn.filter(Boolean).length, plainSortable: hs.filter((h, i) => !btn[i] && h.classList.contains('sortable')).length }; });
     expect(info.btnCols).toBeGreaterThan(0);
