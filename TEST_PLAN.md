@@ -279,6 +279,8 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 ### Phase 12: Updates from the 11/19 meeting and after
 
+- [ ] 私人秘書 › 請假: the attachment box takes several files (max 5), each can be removed, bad types are refused; start/end times offer 00:00–24:00 for everyone; submitting any form (including 簽核申請單) lands on 表單追蹤, whose type/status filters and date sort work.
+- [ ] 公告欄 › 組織架構設定: no English-name column; the title table’s second column reads 身份; table filters are dropdowns of the values present.
 - [ ] 私人秘書: leave and attendance hours read “1天2小時” (1 day = 8 h), half hours keep one decimal (“1天2.5小時”); every form (leave, overtime, missed punch, others) jumps to 表單追蹤 after submitting; 補忘刷 lists the days with a missing punch in a dropdown and has “其他日期” for the rest.
 - [ ] 私人秘書 › 表單 › 表單簽核: a filter on every data column; “全選” ticks only the rows the filter shows; 核准勾選的 N 筆 asks once, then approves; single approve / reject still works.
 - [ ] 薪資計算 has 薪資試算, 薪資計算機, 月薪制, 時薪制, 拆帳制, 勞健退 and 版本與覆核; the three pay tabs follow the 薪資試算 permission (HR edits, manager and owner view).

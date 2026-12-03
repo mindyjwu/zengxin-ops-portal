@@ -21,6 +21,7 @@ Type: **Decide** = can be decided now (recommendation given, not yet a decision)
 | 12 | Later | Q&A feature and UAT | UAT plan, pre-check list and Excel tick-sheet are ready (`docs/UAT_PLAN.md`). Start needs the provisional rules owned and answered, real data for reconciliation, real people on real devices; a separate acceptance with real login and data is needed before the backend goes live; Q&A after cloud and portal are live | project lead | later |
 
 ## Decision log (reference — what has already been decided or built)
+- 2026-12-03 — Leave form takes up to 5 removable attachments and 00:00–24:00 times for everyone; approval forms (quote, trip, zero-commission) also jump to 表單追蹤 and are listed there; 表單追蹤 has form-type/status filters and date sort; org settings drop the English-name column, title table column 2 is 身份, filters are dropdowns (data-filterdd) — requested by owner.
 - 2026-09-30 — This repo is the single canonical repo; `ltc-ops-portal` is archived as a predecessor.
 - 2026-09 — Scope is three companies, 誠馨、誠芯、牛津, all in greater Hsinchu, same functions; plus shared admin (共用行政). 彰化 and 台中 are only a future expansion idea — owner.
 - 2026-09 — Brand is 誠馨日照; use day care (日照) wording — owner.
