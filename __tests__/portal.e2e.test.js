@@ -3817,6 +3817,43 @@ test.describe('Permission matrix and titles are linked (3 Dec)', () => {
   });
 });
 
+/* 12/3：薪資試算匯出只匯出選取的人，並遵守目前選的公司範圍 */
+test('pay run: the draft CSV exports only the selected people within the chosen company', async ({ page }) => {
+  await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
+  await page.evaluate(() => { window.__dl = []; window.downloadCSV = (d, n) => window.__dl.push({ n, d }); });
+  const idsIn = () => page.locator('tr[data-payemp]').evaluateAll(rs => rs.map(r => r.dataset.payemp));
+  const csvIds = d => d.split('\n').slice(1, -1).map(l => l.split(',')[0]);                        // 去掉表頭與合計列
+  let all = await idsIn(); expect(all.length).toBeGreaterThan(3);
+  await page.click('[data-paycsv]');
+  let csv = await page.evaluate(() => window.__dl.pop());
+  expect(csvIds(csv.d).sort()).toEqual([...all].sort());                                           // 預設：畫面上全部的人
+  // 只勾兩個人
+  await page.uncheck('[data-payselvis]');
+  await expect(page.locator('[data-paycsv]')).toBeDisabled();
+  await page.check(`tr[data-payemp="${all[0]}"] [data-paysel]`); await page.check(`tr[data-payemp="${all[2]}"] [data-paysel]`);
+  await expect(page.locator('[data-paycsv]')).toContainText('2 人');
+  await page.click('[data-paycsv]');
+  csv = await page.evaluate(() => window.__dl.pop());
+  expect(csvIds(csv.d).sort()).toEqual([all[0], all[2]].sort());
+  const total = await page.evaluate(ids => { const m = payDefault(), r = allPay(m); return Math.round(ids.reduce((a, i) => a + r[i].net, 0)); }, [all[0], all[2]]);
+  expect(csv.d.trim().split('\n').pop()).toContain(String(total));                                 // 合計列只算選到的人
+  await expect(page.locator('tr[data-payemp] [data-paysel]:checked')).toHaveCount(2);
+  // 點勾選框不會打開薪資單
+  await expect(page.locator('#payslipDrawer, .drawer.open')).toHaveCount(0);
+  // 換成單一公司：匯出只含那家公司，不會夾帶其他公司的人
+  await page.check('[data-payselvis]');
+  const offices = await page.evaluate(() => OFFICES.map(o => o.id));
+  let tested = false;
+  for (const o of offices) {
+    await page.evaluate(id => { state.office = id; render(); }, o);
+    const ids = await idsIn(); if (!ids.length || ids.length === all.length) continue;
+    await page.click('[data-paycsv]');
+    csv = await page.evaluate(() => window.__dl.pop());
+    expect(csvIds(csv.d).sort()).toEqual([...ids].sort()); tested = true; break;
+  }
+  expect(tested).toBe(true);
+});
+
 /* 12/3：薪資發放——銀行出帳資料與員工全選／個別選取 */
 test('pay run: bank transfer file lists only positive-net bank staff, select all / individual drives every export', async ({ page }) => {
   await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
@@ -4810,7 +4847,7 @@ test.describe('column filters on the payroll, attendance, insurance and permissi
 
   test('every table has a filter on every column (except checkbox / button columns)', async ({ page }) => {
     await openAs(page, 'hr', 'pay', 'run');
-    expect(await cols(page, 'pay-run')).toEqual([13, 13]);
+    expect(await cols(page, 'pay-run')).toEqual([14, 13]);                                  // 第一欄是勾選框，不篩選
     await go(page, 'hr', 'att');
     expect(await cols(page, 'att-person')).toEqual([10, 10]);
     expect(await cols(page, 'att-punchloc')).toEqual([7, 7]);
@@ -4827,15 +4864,15 @@ test.describe('column filters on the payroll, attendance, insurance and permissi
     await openAs(page, 'hr', 'pay', 'run');
     const n = await total(page, 'pay-run');
     expect(n).toBeGreaterThan(20);
-    const firstName = (await page.locator('table[data-filterable="pay-run"] tbody tr:first-child td:first-child').innerText()).trim().split(/\s+/)[0];
-    await filt(page, 'pay-run', 0).fill(firstName);
+    const firstName = (await page.locator('table[data-filterable="pay-run"] tbody tr:first-child td:nth-child(2)').innerText()).trim().split(/\s+/)[0];
+    await filt(page, 'pay-run', 1).fill(firstName);
     const byName = await rows(page, 'pay-run');
     expect(byName).toBeGreaterThan(0); expect(byName).toBeLessThan(n);
     await page.click('.tfclear >> nth=0');
     expect(await rows(page, 'pay-run')).toBe(n);
-    const methods = await page.locator('table[data-filterable="pay-run"] [data-tfcol="11"] option').allTextContents();
+    const methods = await page.locator('table[data-filterable="pay-run"] [data-tfcol="12"] option').allTextContents();
     expect(methods.length).toBeGreaterThan(2);                                              // 全部 + 至少兩種發薪方式
-    await filt(page, 'pay-run', 11).selectOption({ index: 1 });
+    await filt(page, 'pay-run', 12).selectOption({ index: 1 });
     const one = await rows(page, 'pay-run');
     expect(one).toBeGreaterThan(0); expect(one).toBeLessThan(n);
   });
@@ -5199,17 +5236,17 @@ test.describe('click a column header to sort', () => {
 
   test('amounts sort by value, a second click reverses, a third restores the original order', async ({ page }) => {
     await openPay(page);
-    const orig = await col(page, PAY, 8);
-    await heads(page, PAY).nth(8).click();
-    const asc = nums(await col(page, PAY, 8)); expect(asc).toEqual([...asc].sort((a, b) => a - b));
+    const orig = await col(page, PAY, 9);
+    await heads(page, PAY).nth(9).click();
+    const asc = nums(await col(page, PAY, 9)); expect(asc).toEqual([...asc].sort((a, b) => a - b));
     expect(asc[0]).toBeLessThan(asc[asc.length - 1]);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('ascending');
-    await heads(page, PAY).nth(8).click();
-    const desc = nums(await col(page, PAY, 8)); expect(desc).toEqual([...desc].sort((a, b) => b - a));
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('descending');
-    await heads(page, PAY).nth(8).click();
-    expect(await col(page, PAY, 8)).toEqual(orig);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('none');
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('ascending');
+    await heads(page, PAY).nth(9).click();
+    const desc = nums(await col(page, PAY, 9)); expect(desc).toEqual([...desc].sort((a, b) => b - a));
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('descending');
+    await heads(page, PAY).nth(9).click();
+    expect(await col(page, PAY, 9)).toEqual(orig);
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('none');
   });
 
   test('9,000 sorts before 10,000 (by value, not by letters), and IDs sort naturally (A9 before A10)', async ({ page }) => {
@@ -5260,26 +5297,26 @@ test.describe('click a column header to sort', () => {
 
   test('sorting and filtering work together: hidden rows stay hidden, visible rows are sorted', async ({ page }) => {
     await openPay(page);
-    await page.locator(PAY + ' [data-tfcol="1"]').selectOption({ index: 1 });                          // 篩一種計薪方式
+    await page.locator(PAY + ' [data-tfcol="2"]').selectOption({ index: 1 });                          // 篩一種計薪方式
     const n = await page.locator(PAY + ' tbody tr:not([hidden])').count(), total = await page.locator(PAY + ' tbody tr').count();
     expect(n).toBeLessThan(total);
-    await heads(page, PAY).nth(8).click(); await heads(page, PAY).nth(8).click();
+    await heads(page, PAY).nth(9).click(); await heads(page, PAY).nth(9).click();
     expect(await page.locator(PAY + ' tbody tr:not([hidden])').count()).toBe(n);
-    const v = nums(await col(page, PAY, 8)); expect(v).toEqual([...v].sort((a, b) => b - a));
+    const v = nums(await col(page, PAY, 9)); expect(v).toEqual([...v].sort((a, b) => b - a));
   });
 
   test('the order survives a redraw (language switch) and the arrow stays', async ({ page }) => {
     await openPay(page);
-    await heads(page, PAY).nth(8).click();
-    const before = await col(page, PAY, 8);
+    await heads(page, PAY).nth(9).click();
+    const before = await col(page, PAY, 9);
     await page.click('[data-lang="en"]');
-    expect(await col(page, PAY, 8)).toEqual(before);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('ascending');
+    expect(await col(page, PAY, 9)).toEqual(before);
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('ascending');
   });
 
   test('the keyboard works: tab to a header and press Enter or Space', async ({ page }) => {
     await openPay(page);
-    const h = heads(page, PAY).nth(8); await h.focus();
+    const h = heads(page, PAY).nth(9); await h.focus();
     await page.keyboard.press('Enter'); expect(await h.getAttribute('aria-sort')).toBe('ascending');
     await page.keyboard.press('Space'); expect(await h.getAttribute('aria-sort')).toBe('descending');
     expect(await h.getAttribute('tabindex')).toBe('0');
@@ -5287,7 +5324,7 @@ test.describe('click a column header to sort', () => {
 
   test('typing in a filter box never sorts, and the columns that hold buttons or tick boxes are not sortable', async ({ page }) => {
     await openPay(page);
-    await page.locator(PAY + ' [data-tfcol="0"]').fill('A');
+    await page.locator(PAY + ' [data-tfcol="1"]').fill('A');
     expect(await page.locator(PAY + ' thead th[aria-sort="ascending"],' + PAY + ' thead th[aria-sort="descending"]').count()).toBe(0);
     await go(page, 'hr', 'leave');
     const t = 'table[data-filterable="lv-leave"]', last = await heads(page, t).count();
@@ -5336,7 +5373,7 @@ test.describe('click a column header to sort', () => {
   test('on a phone the sortable headers are big enough to tap', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPortal(page); await page.evaluate(() => { state.role = 'hr'; state.module = 'pay'; state.tab = 'run'; render(); });   // 手機上角色下拉收起了，直接設定
-    const h = await heads(page, PAY).nth(8).evaluate(e => e.getBoundingClientRect().height);
+    const h = await heads(page, PAY).nth(9).evaluate(e => e.getBoundingClientRect().height);
     expect(h).toBeGreaterThanOrEqual(40);
   });
 
@@ -5800,6 +5837,35 @@ test.describe('Revenue-share amounts: HR edits the pay table (25 Nov meeting)', 
 test.describe('Insurance estimate tool for leavers (25 Nov meeting)', () => {
   const calc = (page, over = {}) => page.evaluate(o => insToolCalc({ from: '2026-10', to: '2026-10', labor: 30300, health: 30300, pension: 30300, dep: 1, selfPct: 3, start: '', end: '', hmode: 'full', ...o }), over);
   const openTool = async (page, role = 'hr') => { await openPortal(page); await setRole(page, role); await go(page, 'pay', 'ins'); await expect(page.locator('#insTool')).toBeVisible(); };
+
+  test('leaves on 10/20 and starts a new job in November: months, dates, why health is charged or not, and the gap warning', async ({ page }) => {
+    await openTool(page);
+    const set = (k, v) => page.evaluate(([k, v]) => { insToolIn()[k] = v; render(); }, [k, v]);
+    await page.evaluate(() => { Object.assign(insToolIn(), { from: '2026-09', to: '2026-11', labor: 30300, health: 30300, pension: 30300, start: '2025-03-01', end: '2026-10-20', next: '2026-11-03', hmode: 'rule' }); render(); });
+    const r = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r.rows.map(x => [x.month, x.period, x.days])).toEqual([['2026-09', '09/01–09/30', 30], ['2026-10', '10/01–10/20', 20], ['2026-11', '—', 0]]);
+    expect(r.rows[0].hel.ee).toBeGreaterThan(0);                                                      // 9 月：整月健保
+    expect([r.rows[1].hel.ee, r.rows[1].hel.er]).toEqual([0, 0]);                                     // 10 月中退保：原雇主不收健保
+    expect(r.rows[1].lab.ee).toBeGreaterThan(0);                                                      // 勞保照日數：20/30
+    expect(r.rows[1].helNote).toContain('退保當月免繳'); expect(r.rows[2].helNote).toContain('不在保');
+    expect(r.gap).toMatchObject({ days: 13, from: '2026-10-21', to: '2026-11-02', sameMonth: false });  // 10/21–11/02 共 13 天空窗
+    await expect(page.locator('#insTool')).toContainText('13 天空窗');
+    await expect(page.locator('#insTool')).toContainText('第六類');                                    // 告訴使用者怎麼銜接
+    await expect(page.locator('#insTool')).toContainText('退保當月免繳');
+    // 同月轉職：當月由月底在保的新雇主計收；原雇主仍不收
+    await set('next', '2026-10-25');
+    let r2 = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r2.rows[1].hel.ee).toBe(0); expect(r2.rows[1].helNote).toContain('同月轉職'); expect(r2.gap.sameMonth).toBe(true);
+    // 10/31 月底最後一天退保：生效日算次月 1 日，整月健保仍由原雇主收；沒有空窗提醒
+    await page.evaluate(() => { Object.assign(insToolIn(), { end: '2026-10-31', next: '' }); render(); });
+    r2 = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r2.rows[1].hel.ee).toBeGreaterThan(0); expect(r2.rows[1].helNote).toContain('月底最後一天'); expect(r2.gap).toBe(null);
+    await expect(page.locator('#insTool')).toContainText('次月 1 日');
+    // 新工作加保日早於或等於退保日：沒有空窗
+    await page.evaluate(() => { Object.assign(insToolIn(), { end: '2026-10-20', next: '2026-10-20' }); render(); });
+    expect((await page.evaluate(() => insToolCalc(insToolIn()))).gap).toBe(null);
+    await expect(page.locator('#insTool')).toContainText('沒有空窗');
+  });
 
   test('a whole month: 30 days, with the amounts worked out by hand', async ({ page }) => {
     await openPortal(page); const r = await calc(page);
