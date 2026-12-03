@@ -1093,7 +1093,10 @@ const CATEGORY_LABEL = {employee:{zh:'一般員工',en:'Employee'}};
 const catLabel = k => CATEGORY_LABEL[k]||ROLES[k];
 const ROLE_COL = {admin:'it', hr:'hrd', manager:'mgr', employee:'sub:S1', boss:'boss', training:'trn', accountant:'acc', daydir:'dir', daysw:'dsn',
   homelead:'hsv', homesup:'sup', cmlead:'cml', cm:'cm', driver:'sub:S2', hca:'sub:S3'};
-function roleColLive(){ const k=ROLE_COL[state.role]; return k && matrixCols().some(c=>c.k===k) ? k : null; }
+/* 身分（角色選單）的權限欄位：示範人員的職稱掛在哪一欄就是哪一欄（HR 改了職稱對應，身分的權限跟著變）；「居服主管」「A個管主管」沒有對應職稱，固定那兩欄 */
+const ROLE_COL_FIXED = {homelead:'hsv', cmlead:'cml'};
+function roleCol(role){ if(ROLE_COL_FIXED[role]) return ROLE_COL_FIXED[role]; const r=ROLES[role], p=r&&STAFF.find(s=>s.id===r.persona); return p ? permColOfPerson(p) : ROLE_COL[role]; }
+function roleColLive(){ const k=roleCol(state.role); return k && matrixCols().some(c=>c.k===k) ? k : null; }
 /* 薪資計算能不能動：對應欄在「薪資試算」那格是「可編輯」才行；沒有對應欄時退回原型的 salary 權限 */
 function payEdit(){
   const col=roleColLive(); if(!col) return !!can('salary');
@@ -1893,7 +1896,7 @@ const orgObj=(kind,key)=>kind==='title'?TITLES[key]:kind==='dept'?DEPTS[key]:ALL
 const orgUse=(kind,key)=>STAFF.filter(x=>kind==='title'?x.title===key:kind==='dept'?x.dept===key:x.unit===key).length;
 function orgCfgCard(){
   if(!canOrgCfg()) return '';
-  const head=k=>`<thead><tr><th>${bi('代號','Code')}</th><th>${bi('中文名稱','Chinese name')}</th><th>${bi('英文名稱','English name')}</th><th>${bi('使用中','In use')}</th>${k==='title'?`<th>${bi('適用部門（新增員工時選了部門才會出現）','Departments (title shows after picking one)')}</th><th>${bi('職稱屬性（連動薪資、積分、主管判斷）','Title flags (drive pay, CE credits, lead)')}</th>`:''}<th>${k==='unit'?bi('旗下部門','Departments'):bi('狀態','Status')}</th></tr></thead>`;
+  const head=k=>`<thead><tr><th>${bi('代號','Code')}</th><th>${bi('中文名稱','Chinese name')}</th><th>${bi('英文名稱','English name')}</th><th>${bi('使用中','In use')}</th>${k==='title'?`<th>${bi('適用部門（新增員工時選了部門才會出現）','Departments (title shows after picking one)')}</th><th>${bi('職稱屬性（連動薪資、積分、主管判斷）','Title flags (drive pay, CE credits, lead)')}</th><th>${bi('權限欄位（權限對照表）','Permission column')}</th>`:''}<th>${k==='unit'?bi('旗下部門','Departments'):bi('狀態','Status')}</th></tr></thead>`;
   const names=(kind,key,o)=>`<td class="mono">${esc(key)}</td>
     <td><input data-orgcfg="${kind}" data-key="${esc(key)}" data-f="zh" value="${esc(o.zh)}" maxlength="20" lang="zh-Hant" aria-label="${esc(both('中文名稱','Chinese name')+' '+key)}"></td>
     <td><input data-orgcfg="${kind}" data-key="${esc(key)}" data-f="en" value="${esc(o.en)}" maxlength="40" aria-label="${esc(both('英文名稱','English name')+' '+key)}"></td>
@@ -1901,7 +1904,7 @@ function orgCfgCard(){
   const titleDepts=(k,o)=>(o.depts=o.depts||[], `<td>${Object.entries(DEPTS).filter(([d,v])=>!v.off||o.depts.includes(d)).map(([d,v])=>{
       const on=o.depts.includes(d), used=STAFF.some(x=>x.title===k&&x.dept===d);
       return `<label class="chip" style="margin-right:6px"><input type="checkbox" data-orgtd="${esc(k)}:${d}" ${on?'checked':''} ${on&&used?'disabled title="'+esc(both('有人在用，不能移除','In use — cannot remove'))+'"':''}> ${esc(both(v.zh,v.en))}</label>`; }).join('')}</td>`);
-  const listRows=(kind,obj)=>Object.entries(obj).map(([k,o])=>`<tr class="${o.off?'muted':''}">${names(kind,k,o)}${kind==='title'?titleDepts(k,o)+`<td>${Object.entries(TITLE_FLAGS).map(([f,v])=>`<label class="chip" style="margin-right:6px"><input type="checkbox" data-orgfl="${esc(k)}:${f}" ${titleFlag(k,f)?'checked':''}> ${esc(both(v.zh,v.en))}</label>`).join('')}</td>`:''}
+  const listRows=(kind,obj)=>Object.entries(obj).map(([k,o])=>`<tr class="${o.off?'muted':''}">${names(kind,k,o)}${kind==='title'?titleDepts(k,o)+`<td>${Object.entries(TITLE_FLAGS).map(([f,v])=>`<label class="chip" style="margin-right:6px"><input type="checkbox" data-orgfl="${esc(k)}:${f}" ${titleFlag(k,f)?'checked':''}> ${esc(both(v.zh,v.en))}</label>`).join('')}</td><td><select data-orgpc="${esc(k)}" aria-label="${esc(both('權限欄位','Permission column')+' '+k)}"><option value="">${esc(both('（未對應）','(not linked)'))}</option>${matrixCols().map(c=>`<option value="${esc(c.k)}" ${permColOfTitle(k)===c.k?'selected':''}>${esc(both(c.zh,c.en))}</option>`).join('')}</select>${!permColOfTitle(k)&&!o.off?` <span class="chip warn">${esc(both('未對應','Not linked'))}</span>`:''}</td>`:''}
     <td><button class="btn ghost mini" data-orgoff="${kind}:${esc(k)}">${esc(o.off?both('啟用','Enable'):both('停用','Retire'))}</button>${o.off?` <span class="chip">${esc(both('已停用','Retired'))}</span>`:''}</td></tr>`).join('');
   const unitRows=ALL_UNITS.map(u=>`<tr>${names('unit',u.id,u)}<td>${u.id==='HQ'?Object.entries(DEPTS).filter(([d,v])=>!v.off||u.depts.includes(d)).map(([d,v])=>{
       const on=u.depts.includes(d), used=STAFF.some(x=>x.unit===u.id&&x.dept===d);
@@ -1989,6 +1992,13 @@ const titleFlag = (k,f) => !!(TITLES[k]&&TITLES[k].flags&&TITLES[k].flags[f]);
 const titlesWith = f => Object.keys(TITLES).filter(k=>titleFlag(k,f));
 Object.values(TITLES).forEach(t=>{ t.flags=t.flags||{}; });
 [['hca','hourly'],['drv','driver'],['ca','ce'],['hca','ce'],['sup','ce'],['rn','ce'],['dir','lead'],['sup','lead']].forEach(([k,f])=>{ TITLES[k].flags[f]=true; });
+/* 職稱 → 權限對照表的欄位（12/3 整合）：每個職稱掛在權限對照表的哪一欄，只在「組織架構設定」改；身分的頁面權限由「人員的職稱 → 這一欄」決定，
+   不再另外寫死。新增的職稱預設「未對應」（沒有權限欄位，畫面會提醒）。需求端 Excel 的「居服主管」「A個管主管」兩欄在組織圖 V3 有、目前沒有對應職稱，所以沒有職稱掛在那兩欄。 */
+const TITLE_PERM_DEFAULT = {boss:'boss', mgr:'mgr', hrd:'hrd', trn:'trn', acc:'acc', it:'it', dir:'dir', sup:'sup', cm:'cm', sw:'dsn', rn:'dsn', ca:'sub:S1', drv:'sub:S2', hca:'sub:S3'};
+Object.entries(TITLE_PERM_DEFAULT).forEach(([k,c])=>{ if(TITLES[k]) TITLES[k].permCol=c; });
+const permColOfTitle = k => { const c=TITLES[k]&&TITLES[k].permCol; return c && matrixCols().some(x=>x.k===c) ? c : ''; };   // 欄位被刪掉＝未對應
+const titlesOfCol = ck => Object.keys(TITLES).filter(k=>permColOfTitle(k)===ck);
+const permColOfPerson = p => permColOfTitle(p.title);
 function orgNodeHTML(n){
   const roles=(n.roles||[]).map(r=>`<span class="chip">${esc(r)}</span>`).join(' ');
   return `<li><div class="orgbox ${n.kind==='unit'?'unit':''}"><b>${esc(state.lang==='zh'?n.zh:n.en)}</b>${state.lang==='zh'?'':` <span class="muted">${esc(n.zh)}</span>`}
@@ -2072,6 +2082,11 @@ BINDERS['ann:orgcfg']=function(){
   document.querySelectorAll('[data-orgfl]').forEach(c=>c.onchange=()=>{
     const [tk,f]=c.dataset.orgfl.split(':'); TITLES[tk].flags[f]=c.checked;
     done('已'+(c.checked?'勾選':'取消')+'「'+TITLES[tk].zh+'」的「'+TITLE_FLAGS[f].zh+'」');
+  });
+  document.querySelectorAll('[data-orgpc]').forEach(sel=>sel.onchange=()=>{
+    const tk=sel.dataset.orgpc, t=TITLES[tk], v=sel.value, col=matrixCols().find(c=>c.k===v);
+    if(v&&!col){ toast(both('找不到這個權限欄位','That permission column does not exist')); render(); return; }
+    t.permCol=v; done(v?'已把「'+t.zh+'」對應到權限欄位「'+col.zh+'」':'已取消「'+t.zh+'」的權限欄位（未對應）');
   });
   document.querySelectorAll('[data-orgfac]').forEach(i=>i.onchange=()=>{
     const f=facById(i.dataset.orgfac), k=i.dataset.f, v=i.value.trim();
@@ -2904,6 +2919,7 @@ function openPerson(id){
         <div>
           <h2 style="font-size:16px">${esc(visible?rec.basic.name:nameOf(p))} <span class="muted mono" style="font-size:12px">${p.id}</span></h2>
           <div class="muted" style="font-size:12px">${esc(both(TITLES[p.title].zh,TITLES[p.title].en))} · ${esc(both(unit(p.unit).zh,unit(p.unit).en))}</div>
+          ${(can('editEmp')||can('perms'))?`<div class="muted" style="font-size:12px" id="empPermCol">${esc(both('權限欄位：','Permission column: '))}${permColOfPerson(p)?esc(both(matrixCols().find(c=>c.k===permColOfPerson(p)).zh,matrixCols().find(c=>c.k===permColOfPerson(p)).en)):esc(both('（職稱未對應權限欄位）','(title not linked to a column)'))}</div>`:''}
         </div>
         <button class="x" data-close aria-label="${esc(both('關閉','Close'))}">✕</button>
       </div>
@@ -6511,7 +6527,9 @@ const isHourlyPay = p => p.type==='part' || titleFlag(p.title,'hourly');
 const isDriver = p => titleFlag(p.title,'driver');
 const payBasis = p => isHourlyPay(p)?'hourly':isDriver(p)?'driver':'monthly';
 /* 10/28：拆帳制＝誠馨綜合式、誠芯居家、誠芯三館的居服員；時薪制＝牛津居家的居服員；其他月薪；日照司機月薪＋拆帳 B 方案。計算引擎仍用示範時薪估算居服員，正式拆帳見薪資計算機頁底 */
-const payLabel = p => (p.title==='hca'&&p.unit!=='O3') ? {zh:'拆帳制（示範以時薪估算）',en:'Revenue-share (demo estimated hourly)'} : isDriver(p) ? {zh:'司機：月薪＋拆帳（方案 B）',en:'Driver: monthly + revenue-share (plan B)'} : PAY_BASIS_LABEL[payBasis(p)];
+/* 拆帳制＝職稱屬性「時薪／拆帳」＋這家公司有拆帳制（PAY_SYSTEMS）；牛津只有月薪與時薪，所以牛津的居服員是時薪 */
+const isSplitPay = p => titleFlag(p.title,'hourly') && paySplitOk(p.unit);
+const payLabel = p => isSplitPay(p) ? {zh:'拆帳制（示範以時薪估算）',en:'Revenue-share (demo estimated hourly)'} : isDriver(p) ? {zh:'司機：月薪＋拆帳（方案 B）',en:'Driver: monthly + revenue-share (plan B)'} : PAY_BASIS_LABEL[payBasis(p)];
 const PAY_BASIS_LABEL = {monthly:{zh:'月薪制',en:'Monthly'}, hourly:{zh:'時薪制',en:'Hourly'}, driver:{zh:'司機：月薪＋居服時薪',en:'Driver: monthly + home-care hourly'}};
 const demoHomeH = id => Math.round(seed('homeh-'+id)*60)/2;   // 司機的居服時數（示範，0–30 小時）；正式版由仁寶服務記錄的居服員工時帶入
 /* 拆帳制給付表（需求端 10/28 提供，居服員拆帳金額）：碼別、項目、一般區給付額、原民區給付額、計薪-A、假日津貼-A、假日總薪-A、計薪-B、假日津貼-B、假日總薪-B、組長津貼 */
@@ -6941,7 +6959,7 @@ function viewPayRun(){
           <th>${bi('代扣','Withheld')}</th><th>${bi('實發','Net')}</th><th>${bi('發薪方式','Pay method')}</th><th>${bi('警示','Flags')}</th></tr></thead>
         <tbody>${list.map(s=>{ const r=res[s.id]; return `<tr class="clickable" data-payemp="${s.id}">
           <td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span><div class="muted" style="font-size:11px">${esc(TITLES[s.title].zh)} · ${esc(unit(s.unit).zh)}</div></td>
-          <td><span class="chip ${isHourlyPay(s)?'warn':isDriver(s)?'info':''}">${esc(isHourlyPay(s)?(s.title==='hca'&&s.unit!=='O3'?both('拆帳制（估）','Revenue-share (est.)'):both('時薪','Hourly')):isDriver(s)?both('月薪＋拆帳 B','Monthly + share (B)'):both('月薪','Monthly'))}</span></td>
+          <td><span class="chip ${isHourlyPay(s)?'warn':isDriver(s)?'info':''}">${esc(isHourlyPay(s)?(isSplitPay(s)?both('拆帳制（估）','Revenue-share (est.)'):both('時薪','Hourly')):isDriver(s)?both('月薪＋拆帳 B','Monthly + share (B)'):both('月薪','Monthly'))}</span></td>
           <td class="num">${money(r.base+r.paidLeave)}</td><td class="num">${r.night?money(r.night):'—'}</td><td class="num">${r.ot?money(r.ot):'—'}</td>
           <td class="num">${r.att?'−'+money(r.att):'—'}</td><td class="num">${r.bonus?money(r.bonus):'—'}</td>
           <td class="num">${r.adjNet?(r.adjNet>0?'+':'−')+money(Math.abs(r.adjNet)):'—'}</td>
@@ -8308,6 +8326,18 @@ function titleDiffs(){
     const proto=(!it.mod.perm || PERM_DEFAULTS[role][it.mod.perm]) ? '可' : '不可';
     return (sheet==='不可'?'不可':'可')!==proto; }).map(it=>({it, sheet:titleCell(it,ck), proto:(!it.mod.perm || PERM_DEFAULTS[role][it.mod.perm]) ? '可' : '不可'}))}));
 }
+/* 職稱與權限欄位：每個權限欄位掛了哪些職稱、有幾個人在用；還沒對應欄位的職稱（新增的職稱預設如此）會提醒。要改請到「公告欄 › 組織架構設定」。 */
+function titleLinkCard(){
+  const cols=matrixCols(), people=k=>STAFF.filter(x=>x.title===k).length;
+  const un=Object.keys(TITLES).filter(k=>!TITLES[k].off&&!permColOfTitle(k)), unUsed=un.filter(k=>people(k));
+  return `<section class="card" id="titleLink">
+    <div class="card-h"><h2>${esc(both('職稱與權限欄位','Titles and permission columns'))}</h2><span class="en">${esc(both('單一來源：組織架構設定','Single source: Organisation settings'))}</span></div>
+    <div class="card-b"><div class="muted" style="font-size:12.5px;line-height:1.7;margin-bottom:8px">${esc(both('每個人的頁面權限由「職稱 → 這裡的權限欄位」決定。要改哪個職稱掛在哪一欄，請到「公告欄 › 組織架構設定」的職稱表（人資與系統管理員）。「居服主管」「A個管主管」在組織圖 V3 有、目前沒有對應職稱，所以沒有職稱掛在那兩欄。','Each person’s page permissions come from “title → the column here”. Change which column a title uses under Announcements › Organisation settings (HR and System admin). The “Home care lead” and “A-unit case-management lead” columns have no title yet.'))}</div>
+      ${un.length?`<div class="note warn" role="alert">${esc(both('還沒對應權限欄位的職稱：','Titles without a permission column: '))}${un.map(k=>esc(L(TITLES[k]))+(people(k)?'（'+people(k)+' 人）':'')).join('、')}${unUsed.length?esc(both('。有人在用的職稱沒有權限欄位時，這個身分退回原型的基本權限。','. Where people use such a title, the role falls back to the prototype’s basic permissions.')):''}</div>`:''}
+      <div class="tablewrap"><table><thead><tr><th>${bi('權限欄位','Column')}</th><th>${bi('掛在這一欄的職稱','Titles on this column')}</th><th>${bi('人數','People')}</th></tr></thead><tbody>
+      ${cols.map(c=>{ const ts=titlesOfCol(c.k); return `<tr data-pcol="${esc(c.k)}"><td>${esc(both(c.zh,c.en))}</td><td>${ts.length?ts.map(k=>`<span class="chip">${esc(L(TITLES[k]))}</span>`).join(' '):`<span class="muted">${esc(both('（沒有職稱）','(no title)'))}</span>`}</td><td class="num">${ts.reduce((a,k)=>a+people(k),0)}</td></tr>`; }).join('')}
+      </tbody></table></div></div></section>`;
+}
 function titleDiffCard(){
   const cols=matrixCols(), rows=titleDiffs().filter(d=>cols.some(c=>c.k===d.ck)), n=rows.reduce((a,d)=>a+d.diffs.length,0);
   return `<section class="card">
@@ -8338,6 +8368,7 @@ function titleMatrixCards(){
       <div class="legend">${esc(both('內容取自需求端提供的 Excel（12 個職稱＋一般員工底下 3 個子類別）。「A個管」是政府的命名（Ａ單位個管師）。薪資計算的格子另有「可檢視」「可編輯」。'+(edit?'按格子可切換。':'只有系統管理員可以修改。')+'權限已連動：每一欄都有對應的可切換身分（共 15 個），該欄決定這個身分看得到哪些頁面；其他職稱欄位也各有可切換的身分，改格子後切換身分就會看到結果；系統管理員一定保有「權限與範圍」。',
         'Loaded from the Excel the requester side supplied (12 titles plus 3 sub-categories under Employee). “A個管” is the government’s title (A-unit case manager). Payroll cells can also be View or Edit.'+(edit?' Click a cell to cycle.':' Only the system admin can edit.')+' Permissions are linked: every column has a role to switch to (15 in all) and decides which pages that role can open; every other column also has a role to switch to. Edit a cell and switch role to see it; the system admin always keeps Roles & scope.'))}</div>
     </section>
+    ${titleLinkCard()}
     ${titleDiffCard()}
     ${edit?`<section class="card">
       <div class="card-h"><h2>${esc(both('建立子類別','Create a sub-category'))}</h2><span class="en">${esc(both('10/7 錄音摘要；示範','7 Oct recording summary; demo'))}</span></div>

@@ -581,8 +581,8 @@ test.describe('My Hours', () => {
 
   test('rotating staff can request leave for evening shifts; there is no overnight shift', async ({ page }) => {
     await openPortal(page);
-    // No built role works rotating shifts, so point admin's persona at nurse B003 (O2).
-    await page.evaluate(() => { ROLES.admin.persona = 'B003'; render(); });
+    // No built role works rotating shifts, so point admin's persona at nurse B003 (O2). A role's permission column now follows its persona's title, so keep admin on its own column.
+    await page.evaluate(() => { ROLES.admin.persona = 'B003'; ROLE_COL_FIXED.admin = 'it'; render(); });
     await go(page, 'hr', 'mylog');
     await page.click('[data-mytab="leave"]');
     const f = page.locator('#leaveForm'), calc = page.locator('#leaveCalc');
@@ -3713,6 +3713,64 @@ test.describe('11/19 meeting: pay receipt sheets, one sheet per person', () => {
 });
 
 /* ================================================================ */
+/* 12/3：權限對照表與職稱整合——每個職稱掛在權限對照表的一欄（單一來源在組織架構設定），身分的權限由人員的職稱決定 */
+test.describe('Permission matrix and titles are linked (3 Dec)', () => {
+  const openOrg = async (page, role) => { await openPortal(page); await setRole(page, role); await go(page, 'ann', 'orgcfg'); };
+
+  test('every title sits on a matrix column, and every role gets the same column as before through its persona’s title', async ({ page }) => {
+    await openPortal(page);
+    const r = await page.evaluate(() => ({ titles: Object.fromEntries(Object.keys(TITLES).map(k => [k, permColOfTitle(k)])),
+      roles: Object.fromEntries(Object.keys(ROLE_COL).map(k => [k, [roleCol(k), ROLE_COL[k]]])), dsn: titlesOfCol('dsn'), hsv: titlesOfCol('hsv'), cml: titlesOfCol('cml'), s3: titlesOfCol('sub:S3') }));
+    expect(r.titles).toEqual({ boss: 'boss', mgr: 'mgr', hrd: 'hrd', trn: 'trn', acc: 'acc', it: 'it', dir: 'dir', sup: 'sup', cm: 'cm', sw: 'dsn', rn: 'dsn', ca: 'sub:S1', drv: 'sub:S2', hca: 'sub:S3' });
+    for (const [role, [now, old]] of Object.entries(r.roles)) expect([role, now]).toEqual([role, old]);                        // 15 個身分，欄位和整合前一樣
+    expect([r.dsn, r.hsv, r.cml, r.s3]).toEqual([['sw', 'rn'], [], [], ['hca']]);                                           // 居服主管、A個管主管沒有對應職稱
+  });
+
+  test('changing the column of a title changes what that role can do; an unlinked or deleted column falls back to the prototype rules', async ({ page }) => {
+    await openPortal(page); await setRole(page, 'employee');
+    const can = () => page.evaluate(() => [roleColLive(), itemAllowed('hr', 'emp')]);
+    expect(await can()).toEqual(['sub:S1', false]);                                                                       // 照服員看不到員工資料
+    await page.evaluate(() => { TITLES.ca.permCol = 'mgr'; });
+    expect(await can()).toEqual(['mgr', true]);                                                                           // 掛到管理者欄：看得到
+    await page.evaluate(() => { TITLES.ca.permCol = ''; });
+    expect(await can()).toEqual([null, false]);                                                                           // 未對應：退回原型的基本權限
+    await page.evaluate(() => { TITLES.ca.permCol = 'sub:S1'; state.subcats = subcats().filter(z => z.id !== 'S1'); });
+    expect(await page.evaluate(() => [permColOfTitle('ca'), roleCol('employee'), roleColLive()])).toEqual(['', '', null]);   // 欄位被刪掉＝未對應
+  });
+
+  test('org settings: each title has a column picker; a new title starts unlinked, is flagged on the matrix page, and linking it clears the warning', async ({ page }) => {
+    await openOrg(page, 'hr');
+    const pick = k => page.locator(`[data-orgpc="${k}"]`);
+    expect(await pick('hca').locator('option').count()).toBe(16);                                                         // 未對應＋15 欄
+    await expect(pick('hca')).toHaveValue('sub:S3'); await expect(pick('sw')).toHaveValue('dsn');
+    await page.fill('[data-orgadd="title"] input[name="zh"]', '行政助理'); await page.click('[data-orgadd="title"] button[type="submit"]');
+    const row = page.locator('tr', { has: page.locator('input[data-orgcfg="title"][value="行政助理"]') });
+    await expect(row.locator('select[data-orgpc]')).toHaveValue(''); await expect(row.locator('.chip.warn')).toContainText('未對應');
+    await setRole(page, 'admin'); await go(page, 'perm', 'matrix');
+    await expect(page.locator('#titleLink .note.warn')).toContainText('行政助理');
+    await expect(page.locator('#titleLink tr[data-pcol="dsn"]')).toContainText('社工'); await expect(page.locator('#titleLink tr[data-pcol="dsn"]')).toContainText('護理師');
+    await expect(page.locator('#titleLink tr[data-pcol="hsv"]')).toContainText('沒有職稱');
+    const n = await page.evaluate(() => STAFF.filter(x => x.title === 'sw' || x.title === 'rn').length); expect(n).toBeGreaterThan(0);
+    await expect(page.locator('#titleLink tr[data-pcol="dsn"] td').last()).toHaveText(String(n)); await expect(page.locator('#titleLink tr[data-pcol="hsv"] td').last()).toHaveText('0');   // 人數＝掛在這欄的職稱的人數合計
+    await setRole(page, 'hr'); await go(page, 'ann', 'orgcfg');
+    const key = await page.evaluate(() => Object.keys(TITLES).find(k => TITLES[k].zh === '行政助理'));
+    await pick(key).selectOption('hrd'); await expect(page.locator('.toast')).toContainText('權限欄位');
+    expect(await page.evaluate(k => TITLES[k].permCol, key)).toBe('hrd');
+    await setRole(page, 'admin'); await go(page, 'perm', 'matrix');
+    await expect(page.locator('#titleLink .note.warn')).toHaveCount(0); await expect(page.locator('#titleLink tr[data-pcol="hrd"]')).toContainText('行政助理');
+  });
+
+  test('the employee record shows the permission column of the title (HR and admin only); the payroll basis follows the title flags and the company', async ({ page }) => {
+    await openPortal(page); await setRole(page, 'hr'); await go(page, 'hr', 'emp');
+    await page.click('tr[data-emp="A004"]'); await expect(page.locator('#empPermCol')).toContainText('一般員工：照服員');
+    await page.keyboard.press('Escape');
+    const r = await page.evaluate(() => { const o1 = STAFF.find(s => s.title === 'hca' && s.unit === 'O1'), o3 = STAFF.find(s => s.title === 'hca' && s.unit === 'O3'), z = p => payLabel(p).zh; const a = [o1 && z(o1), o3 && z(o3)];
+      TITLES.hca.flags.hourly = false; const b = [z(o1), isSplitPay(o1)]; TITLES.hca.flags.hourly = true; return { a, b, split: [isSplitPay(o1), o3 ? isSplitPay(o3) : null] }; });
+    expect(r.a[0]).toContain('拆帳制'); if (r.a[1]) expect(r.a[1]).not.toContain('拆帳制');                                  // 誠馨：拆帳制；牛津：沒有拆帳制
+    expect(r.b[1]).toBe(false); expect(r.split[0]).toBe(true);                                                           // 拿掉「時薪／拆帳」屬性就不是拆帳制
+  });
+});
+
 /* 11/19 會議：組織架構設定連動所有部門／職稱／單位下拉選單 */
 test.describe('11/19 meeting: org settings drive every department / title / unit dropdown', () => {
   const openOrg = async (page, role) => { await openPortal(page); await setRole(page, role); await go(page, 'ann', 'orgcfg'); };
