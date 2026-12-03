@@ -5236,17 +5236,17 @@ test.describe('click a column header to sort', () => {
 
   test('amounts sort by value, a second click reverses, a third restores the original order', async ({ page }) => {
     await openPay(page);
-    const orig = await col(page, PAY, 8);
-    await heads(page, PAY).nth(8).click();
-    const asc = nums(await col(page, PAY, 8)); expect(asc).toEqual([...asc].sort((a, b) => a - b));
+    const orig = await col(page, PAY, 9);
+    await heads(page, PAY).nth(9).click();
+    const asc = nums(await col(page, PAY, 9)); expect(asc).toEqual([...asc].sort((a, b) => a - b));
     expect(asc[0]).toBeLessThan(asc[asc.length - 1]);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('ascending');
-    await heads(page, PAY).nth(8).click();
-    const desc = nums(await col(page, PAY, 8)); expect(desc).toEqual([...desc].sort((a, b) => b - a));
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('descending');
-    await heads(page, PAY).nth(8).click();
-    expect(await col(page, PAY, 8)).toEqual(orig);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('none');
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('ascending');
+    await heads(page, PAY).nth(9).click();
+    const desc = nums(await col(page, PAY, 9)); expect(desc).toEqual([...desc].sort((a, b) => b - a));
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('descending');
+    await heads(page, PAY).nth(9).click();
+    expect(await col(page, PAY, 9)).toEqual(orig);
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('none');
   });
 
   test('9,000 sorts before 10,000 (by value, not by letters), and IDs sort naturally (A9 before A10)', async ({ page }) => {
@@ -5297,26 +5297,26 @@ test.describe('click a column header to sort', () => {
 
   test('sorting and filtering work together: hidden rows stay hidden, visible rows are sorted', async ({ page }) => {
     await openPay(page);
-    await page.locator(PAY + ' [data-tfcol="1"]').selectOption({ index: 1 });                          // 篩一種計薪方式
+    await page.locator(PAY + ' [data-tfcol="2"]').selectOption({ index: 1 });                          // 篩一種計薪方式
     const n = await page.locator(PAY + ' tbody tr:not([hidden])').count(), total = await page.locator(PAY + ' tbody tr').count();
     expect(n).toBeLessThan(total);
-    await heads(page, PAY).nth(8).click(); await heads(page, PAY).nth(8).click();
+    await heads(page, PAY).nth(9).click(); await heads(page, PAY).nth(9).click();
     expect(await page.locator(PAY + ' tbody tr:not([hidden])').count()).toBe(n);
-    const v = nums(await col(page, PAY, 8)); expect(v).toEqual([...v].sort((a, b) => b - a));
+    const v = nums(await col(page, PAY, 9)); expect(v).toEqual([...v].sort((a, b) => b - a));
   });
 
   test('the order survives a redraw (language switch) and the arrow stays', async ({ page }) => {
     await openPay(page);
-    await heads(page, PAY).nth(8).click();
-    const before = await col(page, PAY, 8);
+    await heads(page, PAY).nth(9).click();
+    const before = await col(page, PAY, 9);
     await page.click('[data-lang="en"]');
-    expect(await col(page, PAY, 8)).toEqual(before);
-    expect(await heads(page, PAY).nth(8).getAttribute('aria-sort')).toBe('ascending');
+    expect(await col(page, PAY, 9)).toEqual(before);
+    expect(await heads(page, PAY).nth(9).getAttribute('aria-sort')).toBe('ascending');
   });
 
   test('the keyboard works: tab to a header and press Enter or Space', async ({ page }) => {
     await openPay(page);
-    const h = heads(page, PAY).nth(8); await h.focus();
+    const h = heads(page, PAY).nth(9); await h.focus();
     await page.keyboard.press('Enter'); expect(await h.getAttribute('aria-sort')).toBe('ascending');
     await page.keyboard.press('Space'); expect(await h.getAttribute('aria-sort')).toBe('descending');
     expect(await h.getAttribute('tabindex')).toBe('0');
@@ -5324,7 +5324,7 @@ test.describe('click a column header to sort', () => {
 
   test('typing in a filter box never sorts, and the columns that hold buttons or tick boxes are not sortable', async ({ page }) => {
     await openPay(page);
-    await page.locator(PAY + ' [data-tfcol="0"]').fill('A');
+    await page.locator(PAY + ' [data-tfcol="1"]').fill('A');
     expect(await page.locator(PAY + ' thead th[aria-sort="ascending"],' + PAY + ' thead th[aria-sort="descending"]').count()).toBe(0);
     await go(page, 'hr', 'leave');
     const t = 'table[data-filterable="lv-leave"]', last = await heads(page, t).count();
@@ -5373,7 +5373,7 @@ test.describe('click a column header to sort', () => {
   test('on a phone the sortable headers are big enough to tap', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openPortal(page); await page.evaluate(() => { state.role = 'hr'; state.module = 'pay'; state.tab = 'run'; render(); });   // 手機上角色下拉收起了，直接設定
-    const h = await heads(page, PAY).nth(8).evaluate(e => e.getBoundingClientRect().height);
+    const h = await heads(page, PAY).nth(9).evaluate(e => e.getBoundingClientRect().height);
     expect(h).toBeGreaterThanOrEqual(40);
   });
 
