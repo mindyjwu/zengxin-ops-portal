@@ -6836,6 +6836,15 @@ function payCSV(res, month){
    實發為負數的人不簽收，另外產出「薪資代扣繳款單」，請本人自行繳納。 */
 const SIGN_NOTE='依勞基法第 22、23 條，工資須全額直接給付並提供計算明細；請核對金額後簽名，簽收單由人資保存 5 年。';
 const SIGN_WIDTHS=[16,36];
+/* 薪資發放的員工選取：預設全選；記下「取消勾選」的人，三個清單（銀行出帳、現金簽收、代扣單）共用同一份選取 */
+const paySelOn = id => !(state.paySelOff||[]).includes(id);
+const paySelCheck = (id,grp) => `<input type="checkbox" data-paysel="${esc(id)}" data-paygrp="${grp}" ${paySelOn(id)?'checked':''} aria-label="${esc(both('選取','Select')+' '+id+' '+empName(id))}">`;
+const paySelAll = (grp,ids) => `<input type="checkbox" data-payselall="${grp}" data-ids="${esc(ids.join(','))}" ${ids.length&&ids.every(paySelOn)?'checked':''} aria-label="${esc(both('全選／全不選','Select all / none'))}">`;
+/* 銀行出帳資料：實發為正數、發薪方式是銀行轉帳的人；實發為負數的人不出帳，改走代扣單 */
+function bankRows(res, ids){
+  return ids.map(id=>{ const b=(empRecord(id).basic)||{}, r=res[id];
+    return [id, empName(id), b.bank||'', b.branch||'', b.acct||'', Math.round(r.net)]; });
+}
 function paySheets(res, month, ids){
   const recv=[], owe=[], line='＿＿＿＿＿＿＿＿＿＿';
   ids.forEach(id=>{ const s=person(id), r=res[id]; if(!r||!s) return;
@@ -6958,7 +6967,9 @@ function viewPayRun(){
   const last=run.versions.slice(-1)[0], all=payTotals(res);
   const drift = last && (last.totals.net!==all.net || last.totals.gross!==all.gross);
   const cash=list.filter(s=>payMethodOf(s.id)==='cash'), cashSum=cash.reduce((a,s)=>a+res[s.id].net,0);
-  const cashSheets=paySheets(res, month, [...new Set([...cash.map(s=>s.id), ...list.filter(s=>res[s.id].net<0).map(s=>s.id)])]);   // 簽收：現金領薪；代扣單：任何人實發為負數
+  const bank=list.filter(s=>payMethodOf(s.id)==='bank'&&res[s.id].net>0), bankSel=bank.filter(s=>paySelOn(s.id)), bankSum=bankSel.reduce((a,s)=>a+Math.round(res[s.id].net),0);
+  const oweList=list.filter(s=>res[s.id].net<0);
+  const cashSheets=paySheets(res, month, [...new Set([...cash.map(s=>s.id), ...oweList.map(s=>s.id)])].filter(paySelOn));   // 簽收：現金領薪；代扣單：任何人實發為負數
   const pendAll=[...LEAVE,...OT_REQ,...PUNCH_FIX].filter(x=>(x.status==='pending'||x.status==='countersign')&&(x.from||x.date).slice(0,7)===month).length;
   return `
   <div class="grid">
@@ -7006,6 +7017,22 @@ function viewPayRun(){
       <div class="legend">${esc(both('只計入已核准（人資複核完成）的請假、加班、補打卡；打卡超過 17:00 的時間不算加班，須有核准的加班單。',
         'Only fully approved leave, overtime and punch corrections count. Time after 17:00 is not overtime without an approved request.'))}</div>
     </section>
+    <section class="card" id="bankList">
+      <div class="card-h"><h2>${esc(both('銀行轉帳出帳資料','Bank transfer file'))} <span class="mono muted" style="font-size:12px">${month}</span></h2>
+        <span class="en">${esc(both('實發為正數、發薪方式為銀行轉帳的同仁；可全選或逐一勾選，只匯出已勾選的人','Positive net pay, paid by bank transfer; select all or pick individually, only the selected are exported'))}</span>
+        <div class="spacer"></div>
+        <button class="btn mini" data-bankxlsx ${bankSel.length&&can('salary')?'':'disabled'}>${esc(both('匯出出帳資料 Excel（'+bankSel.length+' 人）','Export transfer file (Excel, '+bankSel.length+')'))}</button>
+        <button class="btn ghost mini" data-bankcsv ${bankSel.length&&can('salary')?'':'disabled'}>CSV</button></div>
+      ${bank.length?`<div class="tablewrap"><table>
+        <thead><tr><th data-nofilter>${paySelAll('bank',bank.map(s=>s.id))}</th><th>${bi('員工','Employee')}</th><th>${bi('公司','Company')}</th><th>${bi('銀行／分行','Bank / branch')}</th><th>${bi('帳號','Account')}</th><th>${bi('實發金額','Net pay')}</th></tr></thead>
+        <tbody>${bank.map(s=>{ const b=empRecord(s.id).basic||{}; return `<tr><td>${paySelCheck(s.id,'bank')}</td><td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span></td><td>${esc(unit(s.unit).zh)}</td><td>${esc((b.bank||'')+' '+(b.branch||''))}</td><td class="mono">${esc(mask(b.acct||'',4))}</td><td class="num"><b>${money(res[s.id].net)}</b></td></tr>`; }).join('')}
+          <tr><td></td><td><b>${esc(both('合計（已選 '+bankSel.length+' / '+bank.length+' 人）','Total (selected '+bankSel.length+' / '+bank.length+')'))}</b></td><td></td><td></td><td></td><td class="num"><b>${money(bankSum)}</b></td></tr></tbody></table></div>`
+      :`<div class="empty">${esc(both('目前資料範圍內沒有實發為正數的銀行轉帳同仁','No bank-transfer staff with positive net pay in scope'))}</div>`}
+      <div class="legend">${esc(both('畫面上帳號只顯示末 4 碼；匯出檔含完整帳號，只有有薪資權限的人能匯出。實發為負數的人不會出現在這裡，請看下方的代扣單。正式的銀行匯款檔格式（各銀行不同）待會計提供，目前是通用欄位：員工編號、姓名、銀行、分行、帳號、金額。','Screen shows the last 4 digits only; the file carries full account numbers and only roles with salary access can export. Negative-net staff are excluded (see deduction notices below). The bank-specific upload format is pending from accounting; this uses generic columns.'))}</div>
+    </section>
+    ${oweList.length?`<section class="card" id="oweList"><div class="card-h"><h2>${esc(both('代扣單名單（實發為負數）','Deduction notices (negative net)'))}</h2></div>
+      <div class="tablewrap"><table><thead><tr><th data-nofilter>${paySelAll('owe',oweList.map(s=>s.id))}</th><th>${bi('員工','Employee')}</th><th>${bi('應自行繳納','To pay')}</th></tr></thead>
+        <tbody>${oweList.map(s=>`<tr><td>${paySelCheck(s.id,'owe')}</td><td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span></td><td class="num">${money(Math.abs(res[s.id].net))}</td></tr>`).join('')}</tbody></table></div></section>`:''}
     <section class="card" id="cashList">
       <div class="card-h"><h2>${esc(both('薪資發放簽收清冊','Pay receipt sheets'))} <span class="mono muted" style="font-size:12px">${month}</span></h2>
         <span class="en">${esc(both('未開立薪資帳戶的同仁，發薪日以現金領取並本人簽收；匯出的 Excel 每位員工一頁，簽收時看不到他人薪資','Staff without a salary account collect cash on payday and sign for it; the Excel export has one sheet per person so nobody sees another’s pay'))}</span>
@@ -7014,10 +7041,10 @@ function viewPayRun(){
         ${cashSheets.owe.length?`<button class="btn mini" data-owexlsx>${esc(both('匯出代扣單（'+cashSheets.owe.length+' 位實發為負數）','Export deduction notices ('+cashSheets.owe.length+' negative net)'))}</button>`:''}</div>
       ${cashSheets.owe.length?`<div class="note warn">${esc(both('有 '+cashSheets.owe.length+' 位同仁實發為負數，不能領款簽收，請改用「代扣單」請本人自行繳納：'+cashSheets.owe.map(x=>x.name).join('、'),cashSheets.owe.length+' staff have a negative net pay and cannot sign for cash; use the deduction notice instead: '+cashSheets.owe.map(x=>x.name).join(', ')))}</div>`:''}
       ${cash.length?`<div class="tablewrap"><table>
-        <thead><tr><th>${bi('員工','Employee')}</th><th>${bi('公司','Company')}</th><th>${bi('實發金額','Net pay')}</th><th>${bi('領款人簽名','Signature')}</th><th>${bi('發放日','Date paid')}</th></tr></thead>
-        <tbody>${cash.map(s=>`<tr><td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span></td><td>${esc(unit(s.unit).zh)}</td>
+        <thead><tr><th data-nofilter>${paySelAll('cash',cash.map(s=>s.id))}</th><th>${bi('員工','Employee')}</th><th>${bi('公司','Company')}</th><th>${bi('實發金額','Net pay')}</th><th>${bi('領款人簽名','Signature')}</th><th>${bi('發放日','Date paid')}</th></tr></thead>
+        <tbody>${cash.map(s=>`<tr><td>${paySelCheck(s.id,'cash')}</td><td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span></td><td>${esc(unit(s.unit).zh)}</td>
           <td class="num"><b>${money(res[s.id].net)}</b></td><td style="min-width:140px;border-bottom:1px solid var(--line-strong)"></td><td></td></tr>`).join('')}
-          <tr><td><b>${esc(both('合計','Total'))}</b></td><td></td><td class="num"><b>${money(cashSum)}</b></td><td></td><td></td></tr></tbody></table></div>`
+          <tr><td></td><td><b>${esc(both('合計（已選）','Total (selected)'))}</b></td><td></td><td class="num"><b>${money(cash.filter(s=>paySelOn(s.id)).reduce((a,x)=>a+res[x.id].net,0))}</b></td><td></td><td></td></tr></tbody></table></div>`
       :`<div class="empty">${esc(both('目前資料範圍內沒有現金領薪的同仁','No cash-paid staff in the current data scope'))}</div>`}
       <div class="legend">${esc(both('依勞基法第 22、23 條，工資須以法定通用貨幣全額直接給付，並提供計算明細；現金發放請本人簽收，簽收清冊與工資清冊一併保存 5 年。發薪方式在員工資料的「薪資帳戶」設定。',
         'Under Labor Standards Act §22–23, wages are paid in full in legal tender directly to the worker with an itemised statement; cash must be signed for, and the receipt list kept with the payroll register for 5 years. Set the pay method under Salary account in the employee record.'))}</div>
@@ -7061,7 +7088,15 @@ BINDERS['pay:run']=function(){
   const sv=document.querySelector('[data-savever]'); if(sv&&!sv.disabled) sv.onclick=()=>saveVersion(month);
   document.querySelector('[data-paycsv]').onclick=()=>downloadCSV(payCSV(allPay(month),month), `薪資試算_${month}.csv`);
   const sheetsNow=()=>{ const res=allPay(month), inScope=STAFF.filter(s=>activeUnitIds().includes(s.unit)&&onRoster(s,month));
-    return paySheets(res, month, inScope.filter(s=>payMethodOf(s.id)==='cash'||res[s.id].net<0).map(s=>s.id)); };
+    return paySheets(res, month, inScope.filter(s=>(payMethodOf(s.id)==='cash'||res[s.id].net<0)&&paySelOn(s.id)).map(s=>s.id)); };
+  document.querySelectorAll('[data-paysel]').forEach(c=>c.onchange=()=>{ const off=state.paySelOff||(state.paySelOff=[]), id=c.dataset.paysel, i=off.indexOf(id);
+    if(c.checked&&i>=0) off.splice(i,1); if(!c.checked&&i<0) off.push(id); render(); });
+  document.querySelectorAll('[data-payselall]').forEach(c=>c.onchange=()=>{ const ids=c.dataset.ids.split(',').filter(Boolean), off=state.paySelOff||(state.paySelOff=[]);
+    state.paySelOff=c.checked?off.filter(i=>!ids.includes(i)):[...new Set([...off,...ids])]; render(); });
+  const bankSheet=()=>{ const res=allPay(month), ids=STAFF.filter(s=>activeUnitIds().includes(s.unit)&&onRoster(s,month)&&res[s.id]&&payMethodOf(s.id)==='bank'&&res[s.id].net>0&&paySelOn(s.id)).map(s=>s.id);
+    return [['員工編號','姓名','銀行','分行','帳號','金額','附言'],...bankRows(res,ids).map(r=>[...r,'薪資 '+month])]; };
+  const bx=document.querySelector('[data-bankxlsx]'); if(bx) bx.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) saveBlob(buildXlsx(r), `銀行出帳資料_${month}.xlsx`); };
+  const bc=document.querySelector('[data-bankcsv]'); if(bc) bc.onclick=()=>{ if(!can('salary')) return; const r=bankSheet(); if(r.length>1) downloadCSV(toCSV(r), `銀行出帳資料_${month}.csv`); };
   const cx=document.querySelector('[data-cashxlsx]');
   if(cx) cx.onclick=()=>{ const r=sheetsNow().recv; if(r.length) saveBlob(buildXlsxBook(r), `薪資發放簽收清冊_${month}.xlsx`); };
   const ox=document.querySelector('[data-owexlsx]');
