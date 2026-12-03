@@ -6819,15 +6819,15 @@ const monthState = run => {
   if(last&&last.status==='returned') return {zh:'已退回 v'+last.v,en:'Returned v'+last.v,cls:'crit'};
   return {zh:'試算中',en:'Draft',cls:'warn'};
 };
-function payCSV(res, month){
+function payCSV(res, month, ids){          // ids：只匯出這些人（沒給＝存檔版本用的全部）
   const night=NIGHT_SHIFT;   // 沒有大夜班時不輸出「大夜班次」欄
   const head=['員工編號','姓名','職稱','公司','計薪方式','本薪/正常工時薪資','小夜班次',...(night?['大夜班次']:[]),'夜班津貼','加班費','給薪假(時薪制)','差勤扣款','全勤獎金','訪案超案A碼激勵結算','人工調整淨額','應發金額',
     '勞保自付','健保自付','勞退自提','所得稅','其他扣款','實發金額','發薪方式','雇主勞保','雇主健保','雇主勞退','警示'];
   const rows=[head];
-  STAFF.forEach(s=>{ const r=res[s.id]; if(!r) return;
+  STAFF.forEach(s=>{ const r=res[s.id]; if(!r||(ids&&!ids.includes(s.id))) return;
     rows.push([s.id, empName(s.id), TITLES[s.title].zh, unit(s.unit).zh, payLabel(s).zh, r.base, r.eveN, ...(night?[r.nightN]:[]), r.night, r.ot, r.paidLeave, -r.att, r.bonus, r.extra, r.adjNet, r.gross,
       r.labor, r.health, r.pension, r.tax, r.adjNeg, r.net, PAY_METHOD[payMethodOf(s.id)].zh, r.er.labor, r.er.health, r.er.pension, r.warn.map(w=>w.zh).join('; ')]); });
-  const t=payTotals(res), tot=head.map(()=>'');
+  const t=payTotals(ids?Object.fromEntries(ids.filter(i=>res[i]).map(i=>[i,res[i]])):res), tot=head.map(()=>'');
   tot[0]='合計'; tot[head.indexOf('應發金額')]=t.gross; tot[head.indexOf('實發金額')]=t.net;
   rows.push(tot);
   return toCSV(rows);
@@ -6980,7 +6980,7 @@ function viewPayRun(){
       <span class="chip ${st.cls}">${esc(both(st.zh,st.en))}</span>
       ${drift?`<span class="chip warn">${esc(both('目前試算與 v'+last.v+' 不同','Live figures differ from v'+last.v))}</span>`:''}
       <span class="spacer" style="flex:1"></span>
-      <button class="btn ghost mini" data-paycsv>${esc(both('匯出試算 CSV','Export draft CSV'))}</button>
+      <button class="btn ghost mini" data-paycsv ${list.some(s=>paySelOn(s.id))?'':'disabled'}>${esc(both('匯出已選試算 CSV（'+list.filter(s=>paySelOn(s.id)).length+' 人）','Export selected draft CSV ('+list.filter(s=>paySelOn(s.id)).length+')'))}</button>
       <button class="btn mini" data-savever ${run.locked||(last&&last.status==='submitted')?'disabled':''}>${esc(both('儲存為新版本','Save as new version'))}</button>
     </div></div>
     ${pendAll?`<div class="note q">${esc(both('本月仍有 '+pendAll+' 筆請假／加班／補打卡未完成簽核，依規則不納入計算。請先至「人事系統 › 請假審核」處理。',
@@ -7000,11 +7000,11 @@ function viewPayRun(){
       <div class="card-h"><h2>${esc(both('薪資試算表','Payroll register'))} <span class="mono muted" style="font-size:12px">${month}</span></h2>
         <span class="en">${esc(both('點選員工查看計算明細與人工調整','Click an employee for the breakdown and adjustments'))}</span></div>
       <div class="tablewrap"><table data-filterable="pay-run">
-        <thead><tr><th>${bi('員工','Employee')}</th><th>${bi('計薪','Basis')}</th><th>${bi('本薪','Base')}</th><th>${bi('夜班津貼','Shift allow.')}</th><th>${bi('加班費','Overtime')}</th>
+        <thead><tr><th data-nofilter><input type="checkbox" data-payselvis ${list.length&&list.every(s=>paySelOn(s.id))?'checked':''} aria-label="${esc(both('全選／全不選（只動篩選後看得到的人）','Select all / none (visible rows only)'))}"></th><th>${bi('員工','Employee')}</th><th>${bi('計薪','Basis')}</th><th>${bi('本薪','Base')}</th><th>${bi('夜班津貼','Shift allow.')}</th><th>${bi('加班費','Overtime')}</th>
           <th>${bi('差勤扣款','Attendance')}</th><th>${bi('全勤','Bonus')}</th><th>${bi('調整','Adjust')}</th><th>${bi('應發','Gross')}</th>
           <th>${bi('代扣','Withheld')}</th><th>${bi('實發','Net')}</th><th>${bi('發薪方式','Pay method')}</th><th>${bi('警示','Flags')}</th></tr></thead>
         <tbody>${list.map(s=>{ const r=res[s.id]; return `<tr class="clickable" data-payemp="${s.id}">
-          <td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span><div class="muted" style="font-size:11px">${esc(TITLES[s.title].zh)} · ${esc(unit(s.unit).zh)}</div></td>
+          <td>${paySelCheck(s.id,'run')}</td><td>${esc(empName(s.id))} <span class="muted mono" style="font-size:11px">${s.id}</span><div class="muted" style="font-size:11px">${esc(TITLES[s.title].zh)} · ${esc(unit(s.unit).zh)}</div></td>
           <td><span class="chip ${isHourlyPay(s)?'warn':isDriver(s)?'info':''}">${esc(isHourlyPay(s)?(isSplitPay(s)?both('拆帳制（估）','Revenue-share (est.)'):both('時薪','Hourly')):isDriver(s)?both('月薪＋拆帳 B','Monthly + share (B)'):both('月薪','Monthly'))}</span></td>
           <td class="num">${money(r.base+r.paidLeave)}</td><td class="num">${r.night?money(r.night):'—'}</td><td class="num">${r.ot?money(r.ot):'—'}</td>
           <td class="num">${r.att?'−'+money(r.att):'—'}</td><td class="num">${r.bonus?money(r.bonus):'—'}</td>
@@ -7084,9 +7084,13 @@ BINDERS['pay:run']=function(){
   const month=payDefault();
   bindMonthlyImport(month);
   document.getElementById('payMonth').onchange=e=>{ state.payMonth=e.target.value; render(); };
-  document.querySelectorAll('[data-payemp]').forEach(r=>r.onclick=()=>openPayslip(r.dataset.payemp, month));
+  document.querySelectorAll('[data-payemp]').forEach(r=>r.onclick=e=>{ if(e.target.closest('input,label')) return; openPayslip(r.dataset.payemp, month); });
   const sv=document.querySelector('[data-savever]'); if(sv&&!sv.disabled) sv.onclick=()=>saveVersion(month);
-  document.querySelector('[data-paycsv]').onclick=()=>downloadCSV(payCSV(allPay(month),month), `薪資試算_${month}.csv`);
+  const vis=document.querySelector('[data-payselvis]'); if(vis) vis.onchange=()=>{        // 全選只動畫面上看得到的列（篩選掉的不動）
+    const ids=[...document.querySelectorAll('tr[data-payemp]:not([hidden])')].map(r=>r.dataset.payemp), off=state.paySelOff||[];
+    state.paySelOff=vis.checked?off.filter(i=>!ids.includes(i)):[...new Set([...off,...ids])]; render(); };
+  document.querySelector('[data-paycsv]').onclick=()=>{ const res=allPay(month), ids=STAFF.filter(s=>activeUnitIds().includes(s.unit)&&onRoster(s,month)&&res[s.id]&&paySelOn(s.id)).map(s=>s.id);
+    if(ids.length) downloadCSV(payCSV(res,month,ids), `薪資試算_${month}.csv`); };
   const sheetsNow=()=>{ const res=allPay(month), inScope=STAFF.filter(s=>activeUnitIds().includes(s.unit)&&onRoster(s,month));
     return paySheets(res, month, inScope.filter(s=>(payMethodOf(s.id)==='cash'||res[s.id].net<0)&&paySelOn(s.id)).map(s=>s.id)); };
   document.querySelectorAll('[data-paysel]').forEach(c=>c.onchange=()=>{ const off=state.paySelOff||(state.paySelOff=[]), id=c.dataset.paysel, i=off.indexOf(id);

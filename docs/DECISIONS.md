@@ -23,6 +23,7 @@ Type: **Decide** = can be decided now (recommendation given, not yet a decision)
 ## Decision log (reference — what has already been decided or built)
 - 2026-12-03 — Leave form takes up to 5 removable attachments and 00:00–24:00 times for everyone; approval forms (quote, trip, zero-commission) also jump to 表單追蹤 and are listed there; 表單追蹤 has form-type/status filters and date sort; org settings drop the English-name column, title table column 2 is 身份, filters are dropdowns (data-filterdd) — requested by owner.
 - 2026-12-03 — Pay run gets a bank transfer file (bank staff with positive net, Excel/CSV, full account number only for roles with salary access) and one shared select-all/individual selection for bank, cash receipt and deduction-notice exports; negative net never goes to the bank file. Bank-specific upload format still pending from accounting — owner asked.
+- 2026-12-03 — Pay run draft CSV exports only the selected people, limited to the chosen company scope (previously every person in every company); totals cover the selection; saved-version CSVs stay whole-roster on purpose — owner asked.
 - 2026-09-30 — This repo is the single canonical repo; `ltc-ops-portal` is archived as a predecessor.
 - 2026-09 — Scope is three companies, 誠馨、誠芯、牛津, all in greater Hsinchu, same functions; plus shared admin (共用行政). 彰化 and 台中 are only a future expansion idea — owner.
 - 2026-09 — Brand is 誠馨日照; use day care (日照) wording — owner.

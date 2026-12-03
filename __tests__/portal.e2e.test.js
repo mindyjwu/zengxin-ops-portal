@@ -3817,6 +3817,43 @@ test.describe('Permission matrix and titles are linked (3 Dec)', () => {
   });
 });
 
+/* 12/3：薪資試算匯出只匯出選取的人，並遵守目前選的公司範圍 */
+test('pay run: the draft CSV exports only the selected people within the chosen company', async ({ page }) => {
+  await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
+  await page.evaluate(() => { window.__dl = []; window.downloadCSV = (d, n) => window.__dl.push({ n, d }); });
+  const idsIn = () => page.locator('tr[data-payemp]').evaluateAll(rs => rs.map(r => r.dataset.payemp));
+  const csvIds = d => d.split('\n').slice(1, -1).map(l => l.split(',')[0]);                        // 去掉表頭與合計列
+  let all = await idsIn(); expect(all.length).toBeGreaterThan(3);
+  await page.click('[data-paycsv]');
+  let csv = await page.evaluate(() => window.__dl.pop());
+  expect(csvIds(csv.d).sort()).toEqual([...all].sort());                                           // 預設：畫面上全部的人
+  // 只勾兩個人
+  await page.uncheck('[data-payselvis]');
+  await expect(page.locator('[data-paycsv]')).toBeDisabled();
+  await page.check(`tr[data-payemp="${all[0]}"] [data-paysel]`); await page.check(`tr[data-payemp="${all[2]}"] [data-paysel]`);
+  await expect(page.locator('[data-paycsv]')).toContainText('2 人');
+  await page.click('[data-paycsv]');
+  csv = await page.evaluate(() => window.__dl.pop());
+  expect(csvIds(csv.d).sort()).toEqual([all[0], all[2]].sort());
+  const total = await page.evaluate(ids => { const m = payDefault(), r = allPay(m); return Math.round(ids.reduce((a, i) => a + r[i].net, 0)); }, [all[0], all[2]]);
+  expect(csv.d.trim().split('\n').pop()).toContain(String(total));                                 // 合計列只算選到的人
+  await expect(page.locator('tr[data-payemp] [data-paysel]:checked')).toHaveCount(2);
+  // 點勾選框不會打開薪資單
+  await expect(page.locator('#payslipDrawer, .drawer.open')).toHaveCount(0);
+  // 換成單一公司：匯出只含那家公司，不會夾帶其他公司的人
+  await page.check('[data-payselvis]');
+  const offices = await page.evaluate(() => OFFICES.map(o => o.id));
+  let tested = false;
+  for (const o of offices) {
+    await page.evaluate(id => { state.office = id; render(); }, o);
+    const ids = await idsIn(); if (!ids.length || ids.length === all.length) continue;
+    await page.click('[data-paycsv]');
+    csv = await page.evaluate(() => window.__dl.pop());
+    expect(csvIds(csv.d).sort()).toEqual([...ids].sort()); tested = true; break;
+  }
+  expect(tested).toBe(true);
+});
+
 /* 12/3：薪資發放——銀行出帳資料與員工全選／個別選取 */
 test('pay run: bank transfer file lists only positive-net bank staff, select all / individual drives every export', async ({ page }) => {
   await openPortal(page); await setRole(page, 'hr'); await go(page, 'pay', 'run');
@@ -4810,7 +4847,7 @@ test.describe('column filters on the payroll, attendance, insurance and permissi
 
   test('every table has a filter on every column (except checkbox / button columns)', async ({ page }) => {
     await openAs(page, 'hr', 'pay', 'run');
-    expect(await cols(page, 'pay-run')).toEqual([13, 13]);
+    expect(await cols(page, 'pay-run')).toEqual([14, 13]);                                  // 第一欄是勾選框，不篩選
     await go(page, 'hr', 'att');
     expect(await cols(page, 'att-person')).toEqual([10, 10]);
     expect(await cols(page, 'att-punchloc')).toEqual([7, 7]);
@@ -4827,15 +4864,15 @@ test.describe('column filters on the payroll, attendance, insurance and permissi
     await openAs(page, 'hr', 'pay', 'run');
     const n = await total(page, 'pay-run');
     expect(n).toBeGreaterThan(20);
-    const firstName = (await page.locator('table[data-filterable="pay-run"] tbody tr:first-child td:first-child').innerText()).trim().split(/\s+/)[0];
-    await filt(page, 'pay-run', 0).fill(firstName);
+    const firstName = (await page.locator('table[data-filterable="pay-run"] tbody tr:first-child td:nth-child(2)').innerText()).trim().split(/\s+/)[0];
+    await filt(page, 'pay-run', 1).fill(firstName);
     const byName = await rows(page, 'pay-run');
     expect(byName).toBeGreaterThan(0); expect(byName).toBeLessThan(n);
     await page.click('.tfclear >> nth=0');
     expect(await rows(page, 'pay-run')).toBe(n);
-    const methods = await page.locator('table[data-filterable="pay-run"] [data-tfcol="11"] option').allTextContents();
+    const methods = await page.locator('table[data-filterable="pay-run"] [data-tfcol="12"] option').allTextContents();
     expect(methods.length).toBeGreaterThan(2);                                              // 全部 + 至少兩種發薪方式
-    await filt(page, 'pay-run', 11).selectOption({ index: 1 });
+    await filt(page, 'pay-run', 12).selectOption({ index: 1 });
     const one = await rows(page, 'pay-run');
     expect(one).toBeGreaterThan(0); expect(one).toBeLessThan(n);
   });
