@@ -280,6 +280,7 @@ This flow is **manual** end to end; its individual steps are covered by the test
 ### Phase 12: Updates from the 11/19 meeting and after
 
 - [ ] 私人秘書 › 請假: the attachment box takes several files (max 5), each can be removed, bad types are refused; start/end times offer 00:00–24:00 for everyone; submitting any form (including 簽核申請單) lands on 表單追蹤, whose type/status filters and date sort work.
+- [ ] 薪資計算 › 勞健保試算: leave on 10/20 with a new job on 11/3 → Oct shows period 10/01–10/20, labor 20/30, health 0 with the reason, Nov not insured, and a 13-day gap note (10/21–11/02) with the district-office hint; a same-month new job is flagged as a same-month change; leaving on 10/31 charges the whole month and shows no gap.
 - [ ] 薪資計算 › 薪資試算: the checkbox column and 匯出已選試算 CSV export only the ticked people (total row too), only within the chosen company; select-all affects visible (filtered) rows; clicking a checkbox does not open the payslip.
 - [ ] 薪資計算 › 薪資發放: 銀行轉帳出帳資料 lists bank-paid staff with positive net (account shown as last 4 digits); select-all / single pick changes the exported count; negative-net staff appear only in 代扣單名單; cash receipts and deduction notices follow the same selection.
 - [ ] 公告欄 › 組織架構設定: no English-name column; the title table’s second column reads 身份; table filters are dropdowns of the values present.

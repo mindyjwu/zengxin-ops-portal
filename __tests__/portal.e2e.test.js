@@ -5838,6 +5838,35 @@ test.describe('Insurance estimate tool for leavers (25 Nov meeting)', () => {
   const calc = (page, over = {}) => page.evaluate(o => insToolCalc({ from: '2026-10', to: '2026-10', labor: 30300, health: 30300, pension: 30300, dep: 1, selfPct: 3, start: '', end: '', hmode: 'full', ...o }), over);
   const openTool = async (page, role = 'hr') => { await openPortal(page); await setRole(page, role); await go(page, 'pay', 'ins'); await expect(page.locator('#insTool')).toBeVisible(); };
 
+  test('leaves on 10/20 and starts a new job in November: months, dates, why health is charged or not, and the gap warning', async ({ page }) => {
+    await openTool(page);
+    const set = (k, v) => page.evaluate(([k, v]) => { insToolIn()[k] = v; render(); }, [k, v]);
+    await page.evaluate(() => { Object.assign(insToolIn(), { from: '2026-09', to: '2026-11', labor: 30300, health: 30300, pension: 30300, start: '2025-03-01', end: '2026-10-20', next: '2026-11-03', hmode: 'rule' }); render(); });
+    const r = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r.rows.map(x => [x.month, x.period, x.days])).toEqual([['2026-09', '09/01–09/30', 30], ['2026-10', '10/01–10/20', 20], ['2026-11', '—', 0]]);
+    expect(r.rows[0].hel.ee).toBeGreaterThan(0);                                                      // 9 月：整月健保
+    expect([r.rows[1].hel.ee, r.rows[1].hel.er]).toEqual([0, 0]);                                     // 10 月中退保：原雇主不收健保
+    expect(r.rows[1].lab.ee).toBeGreaterThan(0);                                                      // 勞保照日數：20/30
+    expect(r.rows[1].helNote).toContain('退保當月免繳'); expect(r.rows[2].helNote).toContain('不在保');
+    expect(r.gap).toMatchObject({ days: 13, from: '2026-10-21', to: '2026-11-02', sameMonth: false });  // 10/21–11/02 共 13 天空窗
+    await expect(page.locator('#insTool')).toContainText('13 天空窗');
+    await expect(page.locator('#insTool')).toContainText('第六類');                                    // 告訴使用者怎麼銜接
+    await expect(page.locator('#insTool')).toContainText('退保當月免繳');
+    // 同月轉職：當月由月底在保的新雇主計收；原雇主仍不收
+    await set('next', '2026-10-25');
+    let r2 = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r2.rows[1].hel.ee).toBe(0); expect(r2.rows[1].helNote).toContain('同月轉職'); expect(r2.gap.sameMonth).toBe(true);
+    // 10/31 月底最後一天退保：生效日算次月 1 日，整月健保仍由原雇主收；沒有空窗提醒
+    await page.evaluate(() => { Object.assign(insToolIn(), { end: '2026-10-31', next: '' }); render(); });
+    r2 = await page.evaluate(() => insToolCalc(insToolIn()));
+    expect(r2.rows[1].hel.ee).toBeGreaterThan(0); expect(r2.rows[1].helNote).toContain('月底最後一天'); expect(r2.gap).toBe(null);
+    await expect(page.locator('#insTool')).toContainText('次月 1 日');
+    // 新工作加保日早於或等於退保日：沒有空窗
+    await page.evaluate(() => { Object.assign(insToolIn(), { end: '2026-10-20', next: '2026-10-20' }); render(); });
+    expect((await page.evaluate(() => insToolCalc(insToolIn()))).gap).toBe(null);
+    await expect(page.locator('#insTool')).toContainText('沒有空窗');
+  });
+
   test('a whole month: 30 days, with the amounts worked out by hand', async ({ page }) => {
     await openPortal(page); const r = await calc(page);
     expect(r.errs).toEqual([]); const x = r.rows[0];

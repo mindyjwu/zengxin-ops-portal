@@ -7792,7 +7792,7 @@ function insQuarterSheets(qm){
 /* 勞健保試算工具（需求端 11/25）：人資輸入投保級距、加退保日期，系統帶出勞保、健保、勞退的預扣金額，用在員工離職預扣等情境。
    正式扣款仍以帳單為準（會議決定：遞延一個月、依帳單扣）；這裡只是事前估算與核對。
    規則（我的設計選擇，待確認）：勞保、勞退依「投保日數 ÷ 30」計（整月＝30 天）；健保預設有投保的月份整月計，也可選按日數或不計；金額四捨五入到元。 */
-const insToolDefault = () => ({from:CUR_MONTH, to:CUR_MONTH, salary:'', labor:0, health:0, pension:0, dep:0, selfPct:0, start:'', end:'', hmode:'rule'});
+const insToolDefault = () => ({from:CUR_MONTH, to:CUR_MONTH, salary:'', labor:0, health:0, pension:0, dep:0, selfPct:0, start:'', end:'', next:'', hmode:'rule'});
 const insToolIn = () => state.insTool || (state.insTool=insToolDefault());
 function insToolDays(month, start, end){
   /* 勞保局規則：不論大小月都以 30 日計。加保當月：加保日起算到月底（30、31 日加保都只算 1 日；2 月 28 日加保算 3 日）；
@@ -7820,11 +7820,40 @@ function insToolCalc(inp){
     const lab=insLab(month, +inp.labor||0, days), pen={ee:Math.round(c.pen.ee*f), er:Math.round(c.pen.er*f)};
     const lastD=String(new Date(y,m,0).getDate()).padStart(2,'0'), midLeave=!!(inp.end&&inp.end.slice(0,7)===month&&inp.end.slice(8,10)<lastD);   // 退保日不是當月最後一天
     const hel=days===0||inp.hmode==='none'||(inp.hmode==='rule'&&midLeave)?{ee:0,er:0}:inp.hmode==='prorate'?{ee:Math.round(c.hel.ee*f), er:Math.round(c.hel.er*f)}:{ee:c.hel.ee, er:c.hel.er};
-    rows.push({month, days, lab, hel, pen, ee:lab.ee+hel.ee+pen.ee, er:lab.er+hel.er+pen.er});
+    /* 每月的說明：投保期間（勞保、勞退按日）與健保為什麼收或不收（健保按月，論進不論出，以當月最後一天在保的投保單位計收） */
+    const inM=d=>d&&d.slice(0,7)===month, a0=inM(inp.start)?+inp.start.slice(8,10):1, b0=inM(inp.end)?+inp.end.slice(8,10):+lastD;
+    const period=days?`${month.slice(5)}/${String(a0).padStart(2,'0')}–${month.slice(5)}/${String(b0).padStart(2,'0')}`:'—';
+    const sameMonthNext=inM(inp.end)&&inM(inp.next);
+    const helNote=days===0?both('這個月不在保，不收','Not insured this month — nothing'):
+      inp.hmode==='none'?both('設定為不計健保','Health set to not counted'):
+      inp.hmode==='prorate'?both('按投保日數比例（非健保署規定，僅供比較）','Prorated by days (not the NHI rule; for comparison only)'):
+      inp.hmode==='full'?both('有投保的月份整月計（非健保署規定）','Whole month if insured (not the NHI rule)'):
+      midLeave&&inM(inp.start)?both('同月加保又退保、月底前退保：當月最後一天不在這家投保，不計收（請向健保署確認個案）','Enrolled and withdrawn within the month, before month-end: not insured here on the last day, nothing charged (confirm the case with NHI)'):
+      midLeave&&sameMonthNext?both('同月轉職：當月由月底在保的新雇主計收整月，原雇主不收','Job change in the same month: the employer insured on the last day pays the whole month, not this one'):
+      midLeave?both('退保當月免繳（論進不論出）；沒有立刻接續投保就會有空窗，見下方提醒','Withdrawal month is free (“count the month you join, not the month you leave”); a gap follows if there is no new cover, see the note below'):
+      inM(inp.end)?both('月底最後一天退保，生效日算次月 1 日，收整月','Withdrawn on the last day: effective the 1st of next month, whole month charged'):
+      inM(inp.start)?both('加保當月收整月（不按日數）','Month of enrolment: whole month, not by days'):both('整月','Whole month');
+    rows.push({month, days, period, helNote, lab, hel, pen, ee:lab.ee+hel.ee+pen.ee, er:lab.er+hel.er+pen.er});
     m++; if(m>12){ m=1; y++; }
   }
   const sum=fn=>rows.reduce((a,r)=>a+fn(r),0);
-  return {errs, rows, tot:{lab:{ee:sum(r=>r.lab.ee),er:sum(r=>r.lab.er)}, hel:{ee:sum(r=>r.hel.ee),er:sum(r=>r.hel.er)}, pen:{ee:sum(r=>r.pen.ee),er:sum(r=>r.pen.er)}, ee:sum(r=>r.ee), er:sum(r=>r.er), days:sum(r=>r.days)}};
+  let gap=null;                                                          // 離職後有沒有空窗（沒有新工作的投保）
+  if(inp.end&&inp.next&&inp.next>inp.end){ const d=Math.round((new Date(inp.next)-new Date(inp.end))/864e5)-1;
+    gap={days:d, sameMonth:inp.end.slice(0,7)===inp.next.slice(0,7), from:new Date(new Date(inp.end).getTime()+864e5).toISOString().slice(0,10), to:new Date(new Date(inp.next).getTime()-864e5).toISOString().slice(0,10)}; }
+  return {errs, rows, gap, tot:{lab:{ee:sum(r=>r.lab.ee),er:sum(r=>r.lab.er)}, hel:{ee:sum(r=>r.hel.ee),er:sum(r=>r.hel.er)}, pen:{ee:sum(r=>r.pen.ee),er:sum(r=>r.pen.er)}, ee:sum(r=>r.ee), er:sum(r=>r.er), days:sum(r=>r.days)}};
+}
+/* 離職後的健保銜接提醒：健保是「論進不論出」，退保當月原雇主不收，但離職日的隔天起就不在原雇主名下；沒有立刻接上新雇主，要自己銜接（公所／眷屬／工會） */
+function insGapNote(I,r){
+  if(!I.end) return '';
+  const g=r.gap, lastD=new Date(+I.end.slice(0,4),+I.end.slice(5,7),0).getDate(), onLast=+I.end.slice(8,10)===lastD;
+  const how=both('離職後要有健保身分：到新雇主那邊加保；還沒找到工作，就到戶籍地公所辦「追溯到離職日」的加保（第六類），或依附眷屬／加入職業工會。沒接上的話，健保署會暫以第六類加保並補收，期間不能用健保卡就醫。這筆保費是個人另繳，不是原雇主扣的。',
+    'After leaving you need NHI cover: enrol through the new employer; if there is no job yet, enrol at the household-registration district office (category 6, back-dated to the leaving date), or join as a dependant / occupational union member. If nothing is arranged NHI may enrol you in category 6 and bill you; no NHI card use in the gap. That premium is paid personally, not through the old employer.');
+  const head=g?(g.sameMonth?both('新工作在離職的同一個月加保：當月健保由月底在保的新雇主計收；離職日 '+I.end+' 到新工作加保日之間 '+g.days+' 天沒有投保單位，也請確認銜接。','New job starts in the same month: that month’s NHI goes to the employer insured on the last day; the '+g.days+' days between the leaving date and the new enrolment have no insuring unit, check the hand-over.'):
+      both('離職日 '+I.end+' 之後到新工作加保日之間有 '+g.days+' 天空窗（'+g.from+' 至 '+g.to+'）。','There is a '+g.days+'-day gap after '+I.end+' ('+g.from+' to '+g.to+') before the new job enrols you.')):
+    I.next?both('新工作加保日沒有晚於退保日，沒有空窗。','The new job enrols no later than the withdrawal date: no gap.'):
+    onLast?both('月底最後一天退保，健保生效日是次月 1 日，銜接上不會有空窗，但仍需新雇主在 1 日加保。','Withdrawn on the last day: NHI ends on the 1st of next month; the new employer should enrol from the 1st.'):
+    both('退保日 '+I.end+' 不是月底：當月原雇主不收健保，但從隔天起就不在原雇主名下。填「新工作加保日」可以檢查有沒有空窗。','Withdrawn mid-month: the old employer is not charged that month, but cover under this employer ends the next day. Enter the new job’s enrolment date to check for a gap.');
+  return `<div class="note ${g&&g.days>0?'warn':''}" role="note"><b>${esc(both('離職後的健保銜接','NHI hand-over after leaving'))}</b>：${esc(head)}<div style="margin-top:6px">${esc(how)}</div></div>`;
 }
 function insToolCard(){
   const I=insToolIn(), r=insToolCalc(I), refM=/^\d{4}-\d{2}$/.test(I.from)?I.from:CUR_MONTH;
@@ -7837,6 +7866,7 @@ function insToolCard(){
     <div class="row">
       ${lbl('開始月份','From month',`<input type="month" data-instool="from" value="${esc(I.from)}">`)}${lbl('結束月份','To month',`<input type="month" data-instool="to" value="${esc(I.to)}">`)}
       ${lbl('加保日期（選填）','Enrolment date (optional)',`<input type="date" data-instool="start" value="${esc(I.start)}">`)}${lbl('退保日期（選填）','Withdrawal date (optional)',`<input type="date" data-instool="end" value="${esc(I.end)}">`)}
+      ${lbl('新工作加保日（選填，看有沒有空窗）','New job enrolment date (optional, to check for a gap)',`<input type="date" data-instool="next" value="${esc(I.next||'')}">`)}
     </div>
     <div class="row">
       ${lbl('月薪（選填，自動選級距）','Monthly pay (optional, picks the grades)',`<input type="number" min="0" step="100" data-instool="salary" value="${esc(I.salary)}" placeholder="${esc(both('例如 36000','e.g. 36000'))}">`)}
@@ -7849,9 +7879,10 @@ function insToolCard(){
     </div>
     <div class="muted" style="font-size:12px;line-height:1.7">${esc(both('「依健保署規定」：加保當月收整月（不按日數）；退保當月免繳；但月底最後一天退保，生效日算次月 1 日，仍收整月。同月加保又退保的算法、投保單位註明未領全月薪資、依法必須退保（死亡等）這兩種例外，還沒有做，請向健保署確認。','NHI rule: whole month in the month of enrolment (no day proration); nothing in the month of withdrawal, except withdrawal on the last day of the month (effective the next day) which still pays the whole month. Same-month enrol-and-withdraw and the two exceptions (unpaid partial month, compulsory withdrawal) are not handled yet; please confirm with the NHI.'))}</div>
     ${r.errs.length?`<div class="note warn" role="alert"><ul style="margin:0 0 0 18px">${r.errs.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>`:`
-    <div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('月份','Month')}</th><th>${bi('投保日數','Days')}</th><th>${bi('勞保 個人','Labor (you)')}</th><th>${bi('勞保 雇主','Labor (employer)')}</th><th>${bi('健保 個人','Health (you)')}</th><th>${bi('健保 雇主','Health (employer)')}</th><th>${bi('勞退 自提','Pension (voluntary)')}</th><th>${bi('勞退 雇主','Pension (employer)')}</th><th>${bi('個人負擔合計（預扣）','Your total (pre-withhold)')}</th><th>${bi('雇主負擔合計','Employer total')}</th></tr></thead><tbody>
-      ${r.rows.map(x=>`<tr><td class="mono">${x.month}</td><td class="num">${x.days}</td><td class="num">${money(x.lab.ee)}</td><td class="num">${money(x.lab.er)}</td><td class="num">${money(x.hel.ee)}</td><td class="num">${money(x.hel.er)}</td><td class="num">${money(x.pen.ee)}</td><td class="num">${money(x.pen.er)}</td><td class="num"><b>${money(x.ee)}</b></td><td class="num">${money(x.er)}</td></tr>`).join('')}
-      <tr><td><b>${esc(both('合計','Total'))}</b></td><td class="num"><b>${r.tot.days}</b></td><td class="num"><b>${money(r.tot.lab.ee)}</b></td><td class="num"><b>${money(r.tot.lab.er)}</b></td><td class="num"><b>${money(r.tot.hel.ee)}</b></td><td class="num"><b>${money(r.tot.hel.er)}</b></td><td class="num"><b>${money(r.tot.pen.ee)}</b></td><td class="num"><b>${money(r.tot.pen.er)}</b></td><td class="num"><b>${money(r.tot.ee)}</b></td><td class="num"><b>${money(r.tot.er)}</b></td></tr></tbody></table></div>
+    <div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('月份','Month')}</th><th>${bi('投保期間','Insured period')}</th><th>${bi('投保日數','Days')}</th><th>${bi('勞保 個人','Labor (you)')}</th><th>${bi('勞保 雇主','Labor (employer)')}</th><th>${bi('健保 個人','Health (you)')}</th><th>${bi('健保 雇主','Health (employer)')}</th><th>${bi('勞退 自提','Pension (voluntary)')}</th><th>${bi('勞退 雇主','Pension (employer)')}</th><th>${bi('個人負擔合計（預扣）','Your total (pre-withhold)')}</th><th>${bi('雇主負擔合計','Employer total')}</th><th>${bi('健保為什麼這樣收','Why health is charged this way')}</th></tr></thead><tbody>
+      ${r.rows.map(x=>`<tr><td class="mono">${x.month}</td><td class="mono">${esc(x.period)}</td><td class="num">${x.days}</td><td class="num">${money(x.lab.ee)}</td><td class="num">${money(x.lab.er)}</td><td class="num">${money(x.hel.ee)}</td><td class="num">${money(x.hel.er)}</td><td class="num">${money(x.pen.ee)}</td><td class="num">${money(x.pen.er)}</td><td class="num"><b>${money(x.ee)}</b></td><td class="num">${money(x.er)}</td><td style="white-space:normal;min-width:220px;font-size:12px">${esc(x.helNote)}</td></tr>`).join('')}
+      <tr><td><b>${esc(both('合計','Total'))}</b></td><td></td><td class="num"><b>${r.tot.days}</b></td><td class="num"><b>${money(r.tot.lab.ee)}</b></td><td class="num"><b>${money(r.tot.lab.er)}</b></td><td class="num"><b>${money(r.tot.hel.ee)}</b></td><td class="num"><b>${money(r.tot.hel.er)}</b></td><td class="num"><b>${money(r.tot.pen.ee)}</b></td><td class="num"><b>${money(r.tot.pen.er)}</b></td><td class="num"><b>${money(r.tot.ee)}</b></td><td class="num"><b>${money(r.tot.er)}</b></td><td></td></tr></tbody></table></div>
+    ${insGapNote(I,r)}
     <div class="todostrip"><span class="chip acc">${esc(both('個人負擔合計（預扣）','Your total (pre-withhold)'))}：${money(r.tot.ee)}</span><span class="chip">${esc(both('雇主負擔合計','Employer total'))}：${money(r.tot.er)}</span><span class="chip warn">${esc(both('不含職災保險（雇主負擔，費率待設定）','Excludes occupational-injury insurance (employer; rate not set)'))}</span></div>
     <div><button class="btn" type="button" id="insToolXlsx">${esc(both('匯出 Excel','Export Excel'))}</button></div>`}
     </div></section>`;
@@ -7985,9 +8016,10 @@ BINDERS['pay:ins']=function(){
     render(); });
   const tx=document.getElementById('insToolXlsx'); if(tx) tx.onclick=()=>{ const I=insToolIn(), r=insToolCalc(I); if(r.errs.length) return;
     const out=[['勞健保試算（估算，不是扣款）'],['級距：勞保 '+I.labor+'、健保 '+I.health+'、勞退 '+I.pension+'；眷屬 '+I.dep+' 口；勞退自提 '+I.selfPct+'%；加保 '+(I.start||'—')+'、退保 '+(I.end||'—')+'；健保：'+({full:'有投保的月份整月計',prorate:'按投保日數比例',none:'不計'}[I.hmode])+'。勞保、勞退依投保日數 ÷ 30。正式扣款以帳單為準。'],[],
-      ['月份','投保日數','勞保 個人','勞保 雇主','健保 個人','健保 雇主','勞退 自提','勞退 雇主','個人負擔合計（預扣）','雇主負擔合計']];
-    r.rows.forEach(x=>out.push([x.month,x.days,x.lab.ee,x.lab.er,x.hel.ee,x.hel.er,x.pen.ee,x.pen.er,x.ee,x.er]));
-    out.push(['合計',r.tot.days,r.tot.lab.ee,r.tot.lab.er,r.tot.hel.ee,r.tot.hel.er,r.tot.pen.ee,r.tot.pen.er,r.tot.ee,r.tot.er]);
+      ['月份','投保期間','投保日數','勞保 個人','勞保 雇主','健保 個人','健保 雇主','勞退 自提','勞退 雇主','個人負擔合計（預扣）','雇主負擔合計','健保為什麼這樣收']];
+    r.rows.forEach(x=>out.push([x.month,x.period,x.days,x.lab.ee,x.lab.er,x.hel.ee,x.hel.er,x.pen.ee,x.pen.er,x.ee,x.er,x.helNote]));
+    out.push(['合計','',r.tot.days,r.tot.lab.ee,r.tot.lab.er,r.tot.hel.ee,r.tot.hel.er,r.tot.pen.ee,r.tot.pen.er,r.tot.ee,r.tot.er,'']);
+    if(I.end) out.push([],['離職後的健保銜接：'+(r.gap?'離職日後有 '+r.gap.days+' 天空窗（'+r.gap.from+' 至 '+r.gap.to+'）':'請確認離職後健保身分有接上（新雇主加保、公所第六類追溯加保，或眷屬／工會）')]);
     saveBlob(buildXlsx(out),'勞健保試算.xlsx'); };
   const sm=document.getElementById('insMonth'); if(sm) sm.onchange=()=>{ state.insMonth=sm.value; render(); };
   const qs=document.getElementById('insQMonth'); if(qs) qs.onchange=()=>{ state.insQMonth=qs.value; state.insQSkip={}; render(); };
