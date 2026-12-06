@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<!-- 這個頁面完全不連網：CSP 禁止任何網路連線，檔案只在這台電腦的瀏覽器裡處理，不上傳、不存檔、不用 Cookie -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>人資計薪小幫手</title>
+<meta name="description" content="人資在自己的電腦上，把 104 下載檔與勞健退檔套進原始計薪檔公式；檔案不上傳、不存檔。">
+<style>
+:root{ --ground:#F5F7F6; --surface:#FFFFFF; --surface-2:#EEF2F0; --line:#DCE3E0; --ink:#16211E; --ink-2:#43534E; --ink-3:#5D6E69; --accent:#1F6F5C; --accent-ink:#FFFFFF; --warn:#9A6410; --warn-soft:#FBEFD8; --crit:#A93A46; --crit-soft:#F8E3E5; --ok:#2E7D4F; --ok-soft:#DFF0E5; --info-soft:#E1ECF3; color-scheme:light; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --ground:#111816; --surface:#1A2421; --surface-2:#222E2A; --line:#2F3D38; --ink:#E8EFEC; --ink-2:#B7C5BF; --ink-3:#93A49D; --accent:#4FB79B; --accent-ink:#0C1613; --warn:#E0B060; --warn-soft:#3A2F16; --crit:#E58791; --crit-soft:#3C1F23; --ok:#6FCB92; --ok-soft:#1B3326; --info-soft:#1D2D38; color-scheme:dark; } }
+*{box-sizing:border-box} body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.7 system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px} h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.banner{background:var(--ok-soft);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:12px 0}
+.note{background:var(--warn-soft);border-radius:10px;padding:10px 14px;margin:10px 0}
+.crit{background:var(--crit-soft)} .muted{color:var(--ink-3)} .mono{font-variant-numeric:tabular-nums}
+.step{display:grid;grid-template-columns:32px 1fr;gap:10px;margin:12px 0;align-items:start}
+.num{width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+input[type=file]{max-width:100%} .files{margin:4px 0 0;padding-left:18px;color:var(--ink-2)}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)} button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.tablewrap{overflow:auto;max-height:480px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap} th{position:sticky;top:0;background:var(--surface-2)} td.n{text-align:right}
+td.flags{white-space:normal;min-width:260px;color:var(--warn);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>人資計薪小幫手 <span class="muted" style="font-size:13px">只在這台電腦處理</span></h1>
+<div class="banner" role="note"><b>檔案不會離開這台電腦。</b>這個頁面禁止任何網路連線（程式裡有鎖），不上傳、不存檔、不用 Cookie；關掉頁面或按「清除畫面上的資料」，資料就沒了。
+建議把這個檔案存到你的電腦，直接用瀏覽器打開（雙擊開啟），不要透過網址使用。算出來的結果檔案請自己保管，不要放到公開的地方。</div>
+<div class="card">
+  <h2>人資現行的計薪步驟</h2>
+  <div class="muted">① 104 下載打卡、加班、請假 → ② 下載勞健退 → ③ 帶入「原始計薪檔」 → ④ 貼到 104「員工發薪紀錄匯入格式」 → ⑤ 上傳回 104。這個頁面幫你做 ③，並整理好 ④ 要貼的欄位。</div>
+  <div class="step"><div class="num">1</div><div><b>104 下載檔</b>（打卡、請假、加班，同一個 .xlsx）<br><input type="file" id="f104" accept=".xlsx"><ul class="files" id="l104"></ul></div></div>
+  <div class="step"><div class="num">2</div><div><b>勞健退總表</b>（每個機構一個檔，可一次選多個；要有「勞保」「健保」「員工自提」分頁）<br><input type="file" id="fins" accept=".xlsx" multiple><ul class="files" id="lins"></ul></div></div>
+  <div class="step"><div class="num">3</div><div><b>原始計薪檔</b>（每個機構一個分頁，已填好底薪、專業加給等）<br><input type="file" id="fpay" accept=".xlsx"><ul class="files" id="lpay"></ul></div></div>
+  <div class="row"><button class="primary" id="run" disabled>開始計算</button><button id="clear">清除畫面上的資料</button><span id="msg" class="muted" role="status"></span></div>
+</div>
+<div id="out"></div>
+</div>
+<script>
+/* 以下三個函式取自營運入口（讀 .xlsx、寫 .xlsx、存檔），這裡複製一份，讓這個頁面單獨一個檔案就能用 */
+async function xlsxRead(buf, prefer, all, only){   // prefer：優先選名稱符合的工作表（例如整份薪資活頁簿裡的「服務紀錄總表」），找不到就用第一個
+  const u8=new Uint8Array(buf), dv=new DataView(buf);
+  let e=-1; for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){ if(dv.getUint32(i,true)===0x06054b50){ e=i; break; } }
+  if(e<0) throw new Error('不是有效的 .xlsx 檔案');
+  const n=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true); const files={};
+  const td=new TextDecoder('utf-8');
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50) throw new Error('壓縮檔結構異常');
+    const meth=dv.getUint16(p+10,true), csz=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), xl=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lo=dv.getUint32(p+42,true);
+    const name=td.decode(u8.subarray(p+46,p+46+nl)); p+=46+nl+xl+cl;
+    if(!/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/sheet\d+\.xml)$/.test(name)) continue;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true), raw=u8.subarray(ds,ds+csz);
+    if(meth===0) files[name]=td.decode(raw);
+    else if(meth===8){
+      if(typeof DecompressionStream==='undefined') throw new Error('這個瀏覽器不支援讀取 .xlsx，請改用較新的 Chrome、Edge 或 Safari');
+      files[name]=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    } else throw new Error('不支援的壓縮方式');
+  }
+  const dom=x=>new DOMParser().parseFromString(x,'application/xml');
+  const sst=[]; if(files['xl/sharedStrings.xml']) dom(files['xl/sharedStrings.xml']).querySelectorAll('si').forEach(si=>sst.push([...si.querySelectorAll('t')].map(t=>t.textContent).join('')));
+  const colIdx=ref=>{ let c=0; for(const ch of ref.replace(/\d+/g,'')) c=c*26+ch.charCodeAt(0)-64; return c-1; };
+  const readSheet=(path, sparse)=>{
+    const rows=[];
+    dom(files[path]).querySelectorAll('row').forEach(r=>{
+      const arr=[]; r.querySelectorAll('c').forEach(c=>{
+        const t=c.getAttribute('t'), v=c.querySelector('v'); let val='';
+        if(t==='s'&&v) val=sst[+v.textContent]??''; else if(t==='inlineStr') val=[...c.querySelectorAll('t')].map(x=>x.textContent).join(''); else if(v) val=v.textContent;
+        arr[colIdx(c.getAttribute('r'))]=val;
+      });
+      if(sparse) rows[(+r.getAttribute('r')||rows.length+1)-1]=arr; else rows.push(arr);   // 全部工作表模式照列號放，空列留空，才能用「第幾列第幾欄」讀固定格子
+    });
+    return rows;
+  };
+  let shs=[], relOf={};
+  try{
+    const wb=dom(files['xl/workbook.xml']); shs=[...wb.querySelectorAll('sheet')];
+    [...dom(files['xl/_rels/workbook.xml.rels']).querySelectorAll('Relationship')].forEach(r=>relOf[r.getAttribute('Id')]=r.getAttribute('Target'));
+  }catch(_){}
+  const pathOf=sh=>{ const rid=sh&&(sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')), t=relOf[rid]; return t?'xl/'+t.replace(/^\/?(xl\/)?/,''):'xl/worksheets/sheet1.xml'; };
+  if(all) return shs.filter(sh=>!only||only.test(sh.getAttribute('name')||'')).map(sh=>({name:sh.getAttribute('name')||'', path:pathOf(sh)})).filter(x=>files[x.path]).map(x=>({name:x.name, rows:readSheet(x.path,true)}));
+  /* 第一個工作表（或名稱符合 prefer 的） */
+  const pick=(prefer&&shs.find(x=>prefer.test(x.getAttribute('name')||'')))||shs[0];
+  const sheetPath=shs.length?pathOf(pick):'xl/worksheets/sheet1.xml';
+  if(!files[sheetPath]) throw new Error('找不到工作表');
+  return readSheet(sheetPath,false);
+}
+/* CSV：支援引號、引號內的逗號與換行、CRLF、UTF-8（含 BOM）；Excel 在繁中 Windows 存的 CSV 常是 Big5，讀不了 UTF-8 時改用 Big5 */
+const CRC_TABLE=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+const crc32=b=>{ let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c=CRC_TABLE[(c^b[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; };
+function zipStore(files){
+  const enc=new TextEncoder(), chunks=[], central=[]; let off=0;
+  const u16=n=>[n&255,(n>>>8)&255], u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+  files.forEach(f=>{
+    const name=enc.encode(f.name), data=enc.encode(f.text), crc=crc32(data), n=data.length;
+    const head=Uint8Array.from([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(n),...u32(n),...u16(name.length),...u16(0)]);
+    chunks.push(head,name,data);
+    central.push(Uint8Array.from([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(n),...u32(n),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),name);
+    off+=head.length+name.length+n;
+  });
+  const cSize=central.reduce((a,x)=>a+x.length,0);
+  const end=Uint8Array.from([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cSize),...u32(off),...u16(0)]);
+  return new Blob([...chunks,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xlsxCol=i=>{ let n=i+1, out=''; while(n>0){ const m=(n-1)%26; out=String.fromCharCode(65+m)+out; n=Math.floor((n-1)/26); } return out; };
+const xmlEsc=t=>String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+/* 一個檔案可有多個工作頁：sheets = [{name, rows, widths?, print?}]；print 為真時每頁自動縮成一張紙，整本一起列印就是每人一頁 */
+function buildXlsxBook(sheets){
+  /* 純數字（不含前導 0、最多 9 位）存成數字，其餘（員工編號、電話、帳號）存成文字 */
+  const used=new Set(), sname=n=>{ let b=String(n||'報表').replace(/[\\\/?*\[\]:]/g,'').slice(0,31)||'報表', k=b, i=2; while(used.has(k)){ k=b.slice(0,28)+'_'+i++; } used.add(k); return k; };
+  const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const xml=sh=>{
+    const data=sh.rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{
+      const t=String(v??''); if(t==='') return '';
+      const ref=xlsxCol(ci)+(ri+1);
+      return /^-?(0|[1-9]\d{0,8})(\.\d+)?$/.test(t) ? `<c r="${ref}"><v>${t}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(t)}</t></is></c>`;
+    }).join('')+'</row>').join('');
+    return X+`<worksheet xmlns="${NS}">`+(sh.print?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')
+      +(sh.widths?'<cols>'+sh.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>':'')
+      +'<sheetData>'+data+'</sheetData>'
+      +(sh.print?'<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="1"/>':'')+'</worksheet>';
+  };
+  const names=sheets.map(sh=>sname(sh.name));
+  return zipStore([
+    {name:'[Content_Types].xml', text:X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'},
+    {name:'_rels/.rels', text:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:'xl/workbook.xml', text:X+'<workbook xmlns="'+NS+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.map((n,i)=>`<sheet name="${xmlEsc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'},
+    {name:'xl/_rels/workbook.xml.rels', text:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>'},
+    ...sheets.map((sh,i)=>({name:`xl/worksheets/sheet${i+1}.xml`, text:xml(sh)}))
+  ]);
+}
+const buildXlsx = rows => buildXlsxBook([{name:'報表', rows}]);
+function saveBlob(blob, filename){
+  const url=URL.createObjectURL(blob), link=document.createElement('a');
+  link.href=url; link.download=filename; document.body.appendChild(link); link.click(); document.body.removeChild(link);
+}
+
+/* ===== 人資計薪小幫手：核心計算（全部在瀏覽器裡跑，不連網、不存檔） =====
+   依人資「原始計薪檔」的公式（12/6 提供）：
+   全薪 E = 底薪 + 專業加給
+   請假扣薪 K = ROUNDDOWN(E/30) × 事假與家庭照顧假天數 + ROUNDDOWN(E/30) × 0.5 × 病假與生理假天數
+   應稅合計 L = ROUND(底薪 + 津貼 + 專業加給 + 獎金 + 激勵獎金 − K)
+   加班費 M（免稅）= ROUNDUP( ROUND(E/240×1.34)×時數 + ROUND(E/240×1.67)×時數 + ROUND(E/240×2.67)×時數 )
+   實領 R = ROUND(L + M − 勞保自付 − 健保自付 − 兼職二代健保 − 其他)
+   申報薪資 AE = L − 勞退自提 */
+const norm = s => String(s ?? '').replace(/\s+/g, '');
+const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; };
+const isWild = ch => /[-㊣?？□■]/.test(ch);                     // 政府檔案裡的罕見字會變成造字或「㊣」，當成萬用字
+const sameName = (a, b) => { const x = [...norm(a)], y = [...norm(b)]; return x.length > 0 && x.length === y.length && x.every((c, i) => c === y[i] || isWild(c) || isWild(y[i])); };
+const findHead = (rows, must) => rows.findIndex(r => r && must.every(m => r.some(c => norm(c).replace(/[()（）]/g, '') === norm(m).replace(/[()（）]/g, ''))));
+const colOf = (head, name) => head.findIndex(c => norm(c).replace(/[()（）]/g, '') === norm(name).replace(/[()（）]/g, ''));
+const sheetOf = (sheets, re) => sheets.find(s => re.test(s.name));
+
+/* ---- 104 下載：打卡、請假、加班 ---- */
+const LEAVE_GROUP = { '事假': 'personal', '家庭照顧假': 'personal', '病假': 'sick', '生理假': 'sick', '公假': 'public', '補休假': 'comp', '特休假': 'annual' };
+function parse104(sheets) {
+  const out = { leaves: [], ots: [], punchIds: new Set(), cycle: null, problems: [] };
+  const first = (sheetOf(sheets, /打卡|請假|加班/) || { rows: [] }).rows;
+  for (const sh of sheets) for (const r of (sh.rows || []).slice(0, 6)) for (const c of r || []) {
+    const m = String(c || '').match(/起訖時間：(\d{4}\/\d{2}\/\d{2})～(\d{4}\/\d{2}\/\d{2})/); if (m && !out.cycle) out.cycle = { from: m[1], to: m[2] };
+  }
+  void first;
+  const lv = sheetOf(sheets, /請假/);
+  if (lv) { const hi = findHead(lv.rows, ['員工編號', '假勤項目']);
+    if (hi < 0) out.problems.push('請假分頁找不到「員工編號」「假勤項目」欄');
+    else { const h = lv.rows[hi], C = { id: colOf(h, '員工編號'), name: colOf(h, '姓名'), type: colOf(h, '假勤項目'), date: colOf(h, '假勤開始日期'), hrs: colOf(h, '請假時數'), unit: colOf(h, '請假單位'), cancel: colOf(h, '銷假') };
+      lv.rows.slice(hi + 1).forEach(r => { if (!r || !String(r[C.id] ?? '').trim()) return; if (C.cancel >= 0 && String(r[C.cancel] ?? '').trim()) return;     // 已銷假不算
+        const hours = num(r[C.hrs]) * (/天/.test(String(r[C.unit] ?? '')) ? 8 : 1);
+        out.leaves.push({ id: String(r[C.id]).trim(), name: String(r[C.name] ?? '').trim(), type: String(r[C.type] ?? '').trim(), date: String(r[C.date] ?? ''), hours }); }); } }
+  const ot = sheetOf(sheets, /加班/);
+  if (ot) { const hi = findHead(ot.rows, ['員工編號', '加班類型']);
+    if (hi < 0) out.problems.push('加班分頁找不到「員工編號」「加班類型」欄');
+    else { const h = ot.rows[hi], C = { id: colOf(h, '員工編號'), name: colOf(h, '姓名'), day: colOf(h, '加班歸屬日'), type: colOf(h, '加班類型'), hrs: colOf(h, '加班時數'), pay: colOf(h, '折換加班費'), comp: colOf(h, '折換補休') };
+      ot.rows.slice(hi + 1).forEach(r => { if (!r || !String(r[C.id] ?? '').trim()) return;
+        out.ots.push({ id: String(r[C.id]).trim(), name: String(r[C.name] ?? '').trim(), day: String(r[C.day] ?? ''), type: String(r[C.type] ?? '').trim(), hours: num(r[C.hrs]), payHours: num(r[C.pay]), compHours: num(r[C.comp]) }); }); } }
+  const pc = sheetOf(sheets, /打卡/);
+  if (pc) { const hi = findHead(pc.rows, ['員工編號']); if (hi >= 0) { const c = colOf(pc.rows[hi], '員工編號'); pc.rows.slice(hi + 1).forEach(r => { const v = String((r || [])[c] ?? '').trim(); if (v) out.punchIds.add(v); }); } }
+  return out;
+}
+
+/* ---- 勞保／健保／勞退 ---- */
+function parseIns(sheets) {
+  const out = { labor: [], health: [], pension: [], months: new Set(), problems: [] };
+  const lb = sheetOf(sheets, /勞保/);
+  if (lb) { const hi = findHead(lb.rows, ['姓名', '個人應繳']);
+    if (hi >= 0) { const h = lb.rows[hi], C = { name: colOf(h, '姓名'), ee: colOf(h, '個人應繳'), er: colOf(h, '單位應繳') };
+      lb.rows.slice(hi + 1).forEach(r => { if (r && String(r[C.name] ?? '').trim() && /\d/.test(String(r[C.ee] ?? ''))) out.labor.push({ name: String(r[C.name]).trim(), ee: num(r[C.ee]), er: num(r[C.er]) }); }); } }
+  const hl = sheetOf(sheets, /健保/);
+  if (hl) { const hi = findHead(hl.rows, ['被保險人姓名', '本月保費(自付)']);
+    if (hi >= 0) { const h = hl.rows[hi], C = { ym: colOf(h, '計費年月'), name: colOf(h, '被保險人姓名'), ee: colOf(h, '本月保費(自付)'), retro: colOf(h, '追溯更調保費(自付)'), total: colOf(h, '自付保費合計') };
+      for (const r of hl.rows.slice(hi + 1)) { if (!r) continue; const ym = String(r[C.ym] ?? '').trim();
+        if (!/^\d{3}\/\d{2}$/.test(ym)) { if (norm(ym) === '計費年月') break; continue; }            // 後面的「單位彙總」表不讀
+        if (!String(r[C.name] ?? '').trim()) continue;
+        out.months.add(ym); out.health.push({ name: String(r[C.name]).trim(), ee: num(r[C.ee]), retro: C.retro >= 0 ? num(r[C.retro]) : 0, total: C.total >= 0 ? num(r[C.total]) : num(r[C.ee]), ym }); } } }
+  const pn = sheetOf(sheets, /員工自提/);
+  if (pn) { const hi = findHead(pn.rows, ['勞工姓名', '退休金']);
+    if (hi >= 0) { const h = pn.rows[hi], C = { name: colOf(h, '勞工姓名'), wage: colOf(h, '月提繳工資'), amt: colOf(h, '退休金') };
+      pn.rows.slice(hi + 1).forEach(r => { if (r && String(r[C.name] ?? '').trim()) out.pension.push({ name: String(r[C.name]).trim(), wage: num(r[C.wage]), amt: num(r[C.amt]) }); }); } }
+  return out;
+}
+
+/* ---- 原始計薪檔：每個機構一個分頁，從「工號」「底薪」表頭下一列到「總計」 ---- */
+const PAYROLL_COLS = ['部門', '工號', '屬性', '姓名', '全薪', '底薪', '津貼', '專業加給', '獎金', '激勵獎金', '請假扣薪', '應稅合計', '加班費', '勞保自付', '健保自付', '兼職二代健保', '其他', '實領', '加班時數', '事假家庭照顧天數', '病假生理假天數', '公假天數', '已請補休時數', '剩餘補休時數', '已請特休時數', '剩餘特休時數', '特休計算日', '假別核准日期', '備註', '勞退自提', '申報薪資'];
+function parsePayroll(sheets) {
+  const out = { sheets: [], problems: [] };
+  for (const sh of sheets) {
+    const hi = (sh.rows || []).findIndex(r => r && norm(r[1]) === '工號' && /^底薪/.test(norm(r[5])));
+    if (hi < 0) continue;
+    const emps = [];
+    for (const r of sh.rows.slice(hi + 1)) { if (!r) continue; if (norm(r[0]).startsWith('總計')) break;
+      const id = String(r[1] ?? '').trim(); if (!id || !String(r[3] ?? '').trim()) continue;
+      emps.push({ dept: String(r[0] ?? ''), id, attr: String(r[2] ?? ''), name: String(r[3]).trim(), base: num(r[5]), visit: num(r[6]), prof: num(r[7]), aa: num(r[8]), incentive: num(r[9]),
+        labor0: r[13] === undefined || r[13] === '' ? null : num(r[13]), health0: r[14] === undefined || r[14] === '' ? null : num(r[14]), suppl: num(r[15]), other: num(r[16]), pension0: num(r[29]), note: String(r[28] ?? '') }); }
+    out.sheets.push({ name: sh.name, title: String((sh.rows[0] || [])[0] ?? ''), month: String(((sh.rows[2] || [])[1]) ?? ''), emps });
+  }
+  if (!out.sheets.length) out.problems.push('找不到原始計薪檔的表頭（要有「工號」「底薪」欄）');
+  return out;
+}
+
+/* ---- 加班：同一天同類型的時數合併後分段（工作日：前 2 小時 1.34、第 3–4 小時 1.67；休息日：前 2 小時 1.34、第 3–8 小時 1.67、第 9–12 小時 2.67） ---- */
+const OT_MULTS = [1.34, 1.67, 2.67];
+function otHours(ots, id) {
+  const days = {}, res = { h: [0, 0, 0], manual: [], over: [], comp: 0 };
+  ots.filter(o => o.id === id).forEach(o => { res.comp += o.compHours || 0;
+    if (!(o.payHours > 0)) return;
+    if (!/工作日|休息日/.test(o.type)) { res.manual.push(`${o.day} ${o.type} ${o.payHours} 小時`); return; }
+    const k = o.day + '|' + (/工作日/.test(o.type) ? 'work' : 'rest'); days[k] = (days[k] || 0) + o.payHours; });
+  Object.entries(days).forEach(([k, t]) => { const work = k.endsWith('work'), cut = work ? [2, 4, 4] : [2, 8, 12]; let left = t, used = 0;
+    [0, 1, 2].forEach(i => { const room = cut[i] - used; if (room <= 0 || left <= 0) { used = Math.max(used, cut[i]); return; } const take = Math.min(left, room); res.h[i] += take; left -= take; used += take; });
+    if (left > 1e-9) res.over.push(`${k.split('|')[0]} 超過上限 ${left} 小時`); });
+  return res;
+}
+
+function computeRow(e, ctx) {
+  const E = e.base + e.prof, day = Math.floor(E / 30);
+  const hrs = { personal: 0, sick: 0, public: 0, comp: 0, annual: 0 }, others = {};
+  ctx.d104.leaves.filter(l => l.id === e.id).forEach(l => { const g = LEAVE_GROUP[l.type]; if (g) hrs[g] += l.hours; else others[l.type] = (others[l.type] || 0) + l.hours; });
+  const dPersonal = hrs.personal / 8, dSick = hrs.sick / 8, dPublic = hrs.public / 8;
+  const K = day * dPersonal + day * 0.5 * dSick;
+  const ot = otHours(ctx.d104.ots, e.id), hr = E / 240;
+  const M = Math.ceil(OT_MULTS.reduce((a, m, i) => a + Math.round(hr * m) * ot.h[i], 0) - 1e-9);
+  const L = Math.round(e.base + e.visit + e.prof + e.aa + e.incentive - K);
+  const lb = ctx.labor.filter(x => sameName(x.name, e.name)), hl = ctx.health.filter(x => sameName(x.name, e.name)), pn = ctx.pension.filter(x => sameName(x.name, e.name));
+  const flags = [];
+  if (lb.length > 1) flags.push('勞保檔有同名的 ' + lb.length + ' 筆，請人工確認'); if (hl.length > 1) flags.push('健保檔有同名的 ' + hl.length + ' 筆，請人工確認'); if (pn.length > 1) flags.push('勞退自提有同名的 ' + pn.length + ' 筆，請人工確認');
+  let N = e.labor0, O = e.health0, retro = 0, AD = e.pension0;
+  if (lb.length === 1) { if (e.labor0 != null && e.labor0 !== lb[0].ee) flags.push(`勞保自付與原始計薪檔不同（檔案 ${e.labor0}、勞保檔 ${lb[0].ee}），已改用勞保檔`); N = lb[0].ee; }
+  else if (!lb.length) flags.push(e.labor0 == null ? '勞保檔找不到這個人（也沒有原始計薪檔的數字，勞保自付算 0）' : '勞保檔找不到這個人，沿用原始計薪檔的數字');
+  if (hl.length === 1) { if (e.health0 != null && e.health0 !== hl[0].ee) flags.push(`健保自付與原始計薪檔不同（檔案 ${e.health0}、健保檔 ${hl[0].ee}），已改用健保檔`); O = hl[0].ee; retro = hl[0].retro; if (retro) flags.push(`健保有追溯更調 ${retro} 元：104 的「勞健保補扣」要人工處理`); }
+  else if (!hl.length) flags.push(e.health0 == null ? '健保檔找不到這個人（也沒有原始計薪檔的數字，健保自付算 0）' : '健保檔找不到這個人，沿用原始計薪檔的數字');
+  if (pn.length === 1) AD = pn[0].amt;
+  N = N || 0; O = O || 0;
+  const R = Math.round(L + M - N - O - e.suppl - e.other);
+  if (ot.manual.length) flags.push('國定假日／例假日加班未計入，請人工處理：' + ot.manual.join('、'));
+  if (ot.over.length) flags.push('加班超過上限：' + ot.over.join('、'));
+  if (Object.keys(others).length) flags.push('其他假別（不扣薪）：' + Object.entries(others).map(([k, v]) => `${k} ${v} 小時`).join('、'));
+  return { ...e, E, K, L, M, N, O, retro, AD, R, AE: L - AD, ot, leave: { dPersonal, dSick, dPublic, comp: hrs.comp, annual: hrs.annual }, flags };
+}
+
+function computeAll(d104, ins, payroll) {
+  const ctx = { d104, labor: ins.labor, health: ins.health, pension: ins.pension };
+  const sheets = payroll.sheets.map(s => ({ ...s, rows: s.emps.map(e => computeRow(e, ctx)) }));
+  const known = new Set(payroll.sheets.flatMap(s => s.emps.map(e => e.id)));
+  const seen = new Map(); [...d104.leaves, ...d104.ots].forEach(x => { if (!known.has(x.id)) seen.set(x.id, x.name); }); d104.punchIds.forEach(id => { if (!known.has(id) && !seen.has(id)) seen.set(id, ''); });
+  const newcomers = [...seen].map(([id, name]) => ({ id, name }));
+  const months = [...ins.months];
+  return { sheets, newcomers, months, cycle: d104.cycle, problems: [...d104.problems, ...ins.problems, ...payroll.problems] };
+}
+
+/* ---- 輸出：計薪結果（和原始計薪檔同欄位順序的數值）、104 貼上用、核對與提醒 ---- */
+function buildOutputs(res) {
+  const r0 = v => (v === null || v === undefined ? '' : v);
+  const sheets = [];
+  res.sheets.forEach(s => {
+    const rows = [[s.title], ['月份', s.month], PAYROLL_COLS];
+    s.rows.forEach(e => rows.push([e.dept, e.id, e.attr, e.name, e.E, e.base, e.visit, e.prof, e.aa, e.incentive, e.K, e.L, e.M, e.N, e.O, e.suppl, e.other, e.R,
+      e.ot.h.map((h, i) => h ? OT_MULTS[i] + '倍 ' + h + ' 小時' : '').filter(Boolean).join('、'), e.leave.dPersonal, e.leave.dSick, e.leave.dPublic, e.leave.comp, '', e.leave.annual, '', '', '', e.flags.join('；'), e.AD, e.AE]));
+    const sum = i => s.rows.reduce((a, e) => a + (+[e.E, e.base, e.visit, e.prof, e.aa, e.incentive, e.K, e.L, e.M, e.N, e.O, e.suppl, e.other, e.R][i] || 0), 0);
+    rows.push(['總計', '', '', '', ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(sum)]);
+    sheets.push({ name: s.name, rows, widths: PAYROLL_COLS.map((c, i) => i === 28 ? 50 : 12) });
+  });
+  const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '專業加給（請貼到對應的 104 欄位）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）']];
+  res.sheets.forEach(s => s.rows.forEach(e => { const add = e.base + e.prof + e.visit + e.aa + e.incentive + e.M, sub = e.N + e.O + e.K + e.retro;
+    p104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other]); }));
+  const chk = [['核對與提醒'], ['出勤期間', res.cycle ? res.cycle.from + '～' + res.cycle.to : '（104 檔案裡沒有寫）'], ['勞健保計費年月', res.months.join('、') || '（沒有讀到）'], []];
+  res.sheets.forEach(s => s.rows.filter(e => e.flags.length).forEach(e => chk.push([s.name, e.id, e.name, e.flags.join('；')])));
+  if (res.newcomers.length) { chk.push([], ['檢查有無新人未計薪到：104 有紀錄、但不在原始計薪檔的人']); res.newcomers.forEach(n => chk.push([n.id, n.name])); }
+  if (res.problems.length) { chk.push([], ['讀檔問題']); res.problems.forEach(p => chk.push([p])); }
+  return [...sheets, { name: '104 貼上用', rows: p104, widths: p104[0].map(() => 16) }, { name: '核對與提醒', rows: chk, widths: [14, 12, 12, 90] }];
+}
+
+/* ===== 畫面 ===== */
+const S = { d104: null, ins: [], pay: null, res: null, files: {} };
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = v => Math.round(v).toLocaleString('en-US');
+function setMsg(t, bad) { const m = $('msg'); m.textContent = t || ''; m.style.color = bad ? 'var(--crit)' : ''; }
+async function readXlsx(file) { return await xlsxRead(await file.arrayBuffer(), null, true); }
+function listFiles(id, files) { $(id).innerHTML = [...files].map(f => '<li>' + esc(f.name) + '</li>').join(''); }
+function refreshRun() { $('run').disabled = !(S.files.f104 && S.files.fins && S.files.fins.length && S.files.fpay); }
+async function onPick(key, multi) { const el = $(key), files = [...el.files]; S.files[key] = multi ? files : files[0]; listFiles('l' + key.slice(1), files); refreshRun(); }
+async function runAll() {
+  try {
+    setMsg('讀檔中…');
+    const sh104 = await readXlsx(S.files.f104), d104 = parse104(sh104);
+    const ins = { labor: [], health: [], pension: [], months: new Set(), problems: [] };
+    for (const f of S.files.fins) { const p = parseIns(await readXlsx(f)); ['labor', 'health', 'pension'].forEach(k => ins[k].push(...p[k])); p.months.forEach(m => ins.months.add(m)); ins.problems.push(...p.problems); }
+    const pay = parsePayroll(await readXlsx(S.files.fpay));
+    S.res = computeAll(d104, ins, pay); render(); setMsg('');
+  } catch (e) { setMsg('讀檔失敗：' + (e.message || e), true); }
+}
+function render() {
+  const r = S.res, out = $('out'); if (!r) { out.innerHTML = ''; return; }
+  const total = r.sheets.reduce((a, s) => a + s.rows.length, 0), flagged = r.sheets.reduce((a, s) => a + s.rows.filter(e => e.flags.length).length, 0);
+  let h = `<div class="card"><h2>計算結果</h2><div class="muted">出勤期間：<b>${esc(r.cycle ? r.cycle.from + '～' + r.cycle.to : '（104 檔案裡沒有寫）')}</b>　勞健保計費年月：<b>${esc(r.months.join('、') || '（沒有讀到）')}</b>　共 ${total} 人，${flagged} 人有提醒。請確認這兩個期間對得上你這個月的薪資。</div>`;
+  if (r.problems.length) h += `<div class="note crit" role="alert"><b>讀檔問題</b><ul>${r.problems.map(p => '<li>' + esc(p) + '</li>').join('')}</ul></div>`;
+  if (r.newcomers.length) h += `<div class="note" role="alert"><b>檢查有無新人未計薪到：</b>104 有紀錄、但不在原始計薪檔的人 — ${r.newcomers.map(n => esc(n.id + ' ' + n.name)).join('、')}</div>`;
+  h += `<div class="row"><button class="primary" id="dl">下載計薪結果（.xlsx）</button><span class="muted">含各機構分頁、「104 貼上用」、「核對與提醒」</span></div></div>`;
+  r.sheets.forEach(s => { h += `<div class="card"><h2>${esc(s.name)} <span class="muted" style="font-size:13px">${esc(s.title)}</span></h2><div class="tablewrap" tabindex="0"><table><thead><tr><th>工號</th><th>姓名</th><th>全薪</th><th>請假扣薪</th><th>加班費</th><th>應稅合計</th><th>勞保自付</th><th>健保自付</th><th>實領</th><th>提醒</th></tr></thead><tbody>`
+    + s.rows.map(e => `<tr><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td class="n mono">${money(e.E)}</td><td class="n mono">${money(e.K)}</td><td class="n mono">${money(e.M)}</td><td class="n mono">${money(e.L)}</td><td class="n mono">${money(e.N)}</td><td class="n mono">${money(e.O)}</td><td class="n mono"><b>${money(e.R)}</b></td><td class="flags">${esc(e.flags.join('；'))}</td></tr>`).join('') + '</tbody></table></div></div>'; });
+  out.innerHTML = h; const dl = $('dl'); if (dl) dl.onclick = () => saveBlob(buildXlsxBook(buildOutputs(S.res)), '計薪結果.xlsx');
+}
+function clearAll() { S.res = null; S.files = {}; ['f104', 'fins', 'fpay'].forEach(k => { $(k).value = ''; }); ['l104', 'lins', 'lpay'].forEach(k => { $(k).innerHTML = ''; }); $('out').innerHTML = ''; setMsg(''); refreshRun(); }
+$('f104').onchange = () => onPick('f104'); $('fins').onchange = () => onPick('fins', true); $('fpay').onchange = () => onPick('fpay');
+$('run').onclick = runAll; $('clear').onclick = clearAll;
+
+</script>
+</body>
+</html>
