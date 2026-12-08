@@ -19,6 +19,7 @@ One folder, one source of truth. Point any Claude surface (chat, Cowork, Code) a
 | `/docs/DEPLOY.md` | Go-live: architecture, steps, cost, security design (Google Cloud) |
 | `/docs/GCP_CHECKLIST.md` | Tick-box checklist: what to decide, who does what, go-live checks |
 | `/docs/RUNBOOK.md` | Operations: rollback, backup and restore drill, secret rotation, monthly checks |
+| `/docs/LAUNCH_PLAN.md` | Backend launch plan in three batches: scope, gates, code gaps, risks, open decisions (draft, 8 Dec 2026) |
 
 ## Rules of thumb
 1. If it was decided, it is in `DECISIONS.md` with a date. If it is not there, it is not decided.
