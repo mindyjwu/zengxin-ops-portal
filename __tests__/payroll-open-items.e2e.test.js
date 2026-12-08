@@ -12,8 +12,8 @@ test.describe('104 payroll open items page', () => {
     const by = s => R.rules.filter(r => r.status === s).map(r => r.id);
     expect(by('有衝突')).toEqual(['OT-06', 'L-09', 'A-11']);
     expect(by('公司作業說明（待核准）')).toEqual(['L-05', 'L-06']);
-    for (const id of ['OT-01', 'OT-04', 'OT-05', 'L-01', 'P-01', 'P-02', 'A-04', 'X-06']) expect(by('已確認')).toContain(id);
-    for (const id of ['OT-07', 'A-03', 'A-06', 'A-07', 'L-03', 'X-02', 'A-09']) expect(by('待確認')).toContain(id);       // 這些不能被當成已確認
+    for (const id of ['OT-01', 'OT-04', 'OT-05', 'L-01', 'P-01', 'P-02', 'A-04', 'X-06', 'A-03', 'X-07', 'X-08', 'D-06']) expect(by('已確認')).toContain(id);
+    for (const id of ['OT-07', 'A-13', 'A-06', 'A-07', 'L-03', 'X-02', 'A-09']) expect(by('待確認')).toContain(id);       // 這些不能被當成已確認
     for (const r of R.rules) { for (const k of ['source', 'owner', 'evidence', 'date', 'text']) expect(String(r[k] || '').length, r.id + ' ' + k).toBeGreaterThan(0);
       if (r.status === '已確認') expect(r.date, r.id).toMatch(/^\d{4}-\d{2}-\d{2}$/); else expect(r.date, r.id).toBe('—'); }       // 沒確認就沒有確認日期
     await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(R.rules.length);
@@ -26,8 +26,9 @@ test.describe('104 payroll open items page', () => {
     expect(R['X-02'].status).toBe('待確認'); expect(R['X-02'].text).toContain('完整匯入步驟');
     expect(R['A-07'].status).toBe('待確認');
     for (const w of ['2.11%', '29,500', '20,000', '兩個門檻不能混用', '不得直接啟用自動扣款', '尚未讀原文']) expect(R['A-07'].text, w).toContain(w);   // 兩個不同門檻不混用，且標明查證程度
-    expect(R['A-03'].status).toBe('待確認');
-    for (const w of ['70%', '50%', '不是已確認的第二筆政府撥款', '不自動發薪']) expect(R['A-03'].text, w).toContain(w);
+    expect(R['A-03'].status).toBe('已確認');                                                                    // 12/8 同事說明：兩個池與出席天數分配公式
+    for (const w of ['AA11', '50% 與 20% 兩個池', '出席天數比例', '53%', '47%']) expect(R['A-03'].text, w).toContain(w);
+    expect(R['A-13'].status).toBe('待確認'); for (const w of ['核銷總額的來源', '哪些假別算「請假」', '居家員工 50%', '二館']) expect(R['A-13'].text, w).toContain(w);
     // 二代健保與 AA 獎金的資料表設計都在設計文件裡
     expect(DOC).toContain('supplementary_premium_inputs'); expect(DOC).toContain('aa_allocations');
     expect(await page.evaluate(() => 29500 * 0.0211)).toBeCloseTo(622.45, 2);                                   // 單次 29,500 元的 2.11%
@@ -43,6 +44,11 @@ test.describe('104 payroll open items page', () => {
     expect(R['A-06'].status).toBe('待確認'); for (const w of ['只有一筆', '勞健保補扣', '仍待人資確認']) expect(R['A-06'].text, w).toContain(w);       // 一筆範例不當定案
     expect(R['A-07'].text).toContain('1.91%'); expect(R['A-09'].status).toBe('待確認');
     expect(DOC).toContain('三方核對一致');
+    // 銀行匯款檔與代收出帳單：只有格式，沒有任何帳號或身分證號
+    for (const w of ['EB 付款檔', '79 欄', 'HEADER／PAYMENT／TRAILER', '手續費識別記號']) expect(R['X-07'].text, w).toContain(w);
+    for (const w of ['長照責任險自付額', '公告欄 1～5']) expect(R['X-08'].text, w).toContain(w);
+    expect(R['D-06'].text).toContain('不從樣式推測');
+    for (const id of ['X-07', 'X-08', 'D-06', 'A-13']) expect(DOC.includes(id), id).toBe(true);
   });
 
   test('the status filter and search work', async ({ page }) => {
