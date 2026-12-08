@@ -45,7 +45,7 @@
       link('待我簽核', '#/inbox', inboxCount ? h('span', { class: 'badge', 'aria-label': inboxCount + ' 件待簽' }, inboxCount) : null));
     if (me.canSvcView) nav.append(link('仁寶', '#/svc'));
     if (me.canPayView) nav.append(link('時薪制', '#/pay'), link('拆帳制', '#/split'), link('月薪資料', '#/salary'));
-    if (((await api('/api/payslips/mine')).data || []).length) nav.append(link('我的薪資單', '#/payslips'));
+    if ((me.modules || []).includes('pay') && ((await api('/api/payslips/mine')).data || []).length) nav.append(link('我的薪資單', '#/payslips'));
     if (me.canListEmployees) nav.append(h('a', { href: '/admin.html' }, '員工管理'));
     if (me.canSeeAudit) nav.append(link('稽核紀錄', '#/audit'));
     nav.append(h('a', { href: '#', onclick: async e => { e.preventDefault(); await post('/auth/logout'); location.href = '/'; } }, '登出'));

@@ -16,6 +16,7 @@ const { payslipsRouter } = require('./pay-months');
 const { splitRouter } = require('./split');
 const { salaryRouter } = require('./salary');
 const { insuranceRouter } = require('./insurance');
+const { resolveModules } = require('./config');
 const path = require('path');
 
 function createApp({ db, verifyGoogle, config, storage }) {
@@ -24,6 +25,7 @@ function createApp({ db, verifyGoogle, config, storage }) {
   /* 檔案儲存層：index.js 依環境變數建好傳進來；測試與本機沒傳就用記憶體；正式環境沒傳就不收附件（回 503），不會偷偷存到會消失的地方 */
   const files = storage !== undefined ? storage : (cfg.production ? null : createStorage({ storageDriver: 'memory' }));
   const maxUploadBytes = cfg.maxUploadBytes || 10 * 1024 * 1024;
+  const modules = cfg.modules || resolveModules('', cfg.production), on = m => modules.includes(m);   // 模組開關：沒開的模組，路由不掛（回 404），選單也不顯示
   const app = express();
   app.disable('x-powered-by');
   // 一般請求上限 50KB；仁寶彙總那一條路由自己放寬到 4MB（在 svc.js）
@@ -101,8 +103,8 @@ function createApp({ db, verifyGoogle, config, storage }) {
   const needLogin = (req, res, next) => req.user ? next() : res.status(401).json({ error: 'login_required' });
   app.get('/api/me', needLogin, (req, res) => res.json({ id: req.user.id, name: req.user.name, role: req.user.role, unit: req.user.unit_id, canSeeLocation: can(req.user.role, 'punchLoc'),
     canListEmployees: can(req.user.role, 'mgmt') && can(req.user.role, 'exportAll'), canEditEmployees: can(req.user.role, 'editEmp'), canChangeRole: can(req.user.role, 'perms'), canSeeAudit: can(req.user.role, 'perms'),
-    canSvcView: canViewPage(req.user.role, 'svc.case'), canSvcImport: canEditPage(req.user.role, 'svc.case'), canSvcPay: can(req.user.role, 'salary'),
-    canPayView: can(req.user.role, 'salary') && canViewPage(req.user.role, 'pay.run'), canPayEdit: can(req.user.role, 'salary') && pageCode(req.user.role, 'pay.run') === '可編輯', canPayEarly: can(req.user.role, 'editEmp') && can(req.user.role, 'salary') }));
+    modules, canSvcView: on('svc') && canViewPage(req.user.role, 'svc.case'), canSvcImport: on('svc') && canEditPage(req.user.role, 'svc.case'), canSvcPay: on('svc') && can(req.user.role, 'salary'),
+    canPayView: on('pay') && can(req.user.role, 'salary') && canViewPage(req.user.role, 'pay.run'), canPayEdit: on('pay') && can(req.user.role, 'salary') && pageCode(req.user.role, 'pay.run') === '可編輯', canPayEarly: on('pay') && can(req.user.role, 'editEmp') && can(req.user.role, 'salary') }));
 
   /* 打卡：IP 由伺服器自己讀；回傳給手機的內容不含位置（位置只給後台） */
   app.post('/api/punch', needLogin, async (req, res) => {
@@ -136,12 +138,16 @@ function createApp({ db, verifyGoogle, config, storage }) {
   });
 
   app.use('/api/employees', needLogin, employeesRouter({ db, audit }));
-  app.use('/api/svc', needLogin, svcRouter({ db, audit }));
-  app.use('/api/pay/hourly', needLogin, hourlyRouter({ db, audit }));
-  app.use('/api/pay/split', needLogin, splitRouter({ db, audit }));
-  app.use('/api/pay/salary', needLogin, salaryRouter({ db, audit }));
-  app.use('/api/pay/insurance', needLogin, insuranceRouter({ audit }));
-  app.use('/api/payslips', needLogin, payslipsRouter({ db, audit }));
+  /* 沒開的模組：整個路徑回 404（不是「有路由但沒權限」；連登入與否都不看，不洩漏任何東西） */
+  const moduleOff = (...paths) => paths.forEach(p => app.use(p, (req, res) => res.status(404).json({ error: 'module_disabled' })));
+  if (on('svc')) app.use('/api/svc', needLogin, svcRouter({ db, audit })); else moduleOff('/api/svc');
+  if (on('pay')) {
+    app.use('/api/pay/hourly', needLogin, hourlyRouter({ db, audit }));
+    app.use('/api/pay/split', needLogin, splitRouter({ db, audit }));
+    app.use('/api/pay/salary', needLogin, salaryRouter({ db, audit }));
+    app.use('/api/pay/insurance', needLogin, insuranceRouter({ audit }));
+    app.use('/api/payslips', needLogin, payslipsRouter({ db, audit }));
+  } else moduleOff('/api/pay', '/api/payslips');
   app.use('/api/requests/:id/attachments', needLogin, requestAttachmentsRouter({ db, audit, storage: files, maxBytes: maxUploadBytes, canSee, OPEN }));
   app.use('/api', needLogin, requestsRouter({ db, audit }));
   app.use(express.static(path.join(__dirname, '..', 'web'), { index: 'index.html', maxAge: 0 }));

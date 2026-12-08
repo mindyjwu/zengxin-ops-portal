@@ -39,6 +39,7 @@ Settings > Secrets and variables > Actions > **Variables**：
 - [ ] `GCP_PROJECT_ID`、`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_DEPLOYER_SA`（setup.sh 最後印出的）
 - [ ] `PORTAL_ALLOWED_DOMAIN`、`PORTAL_URL`（https，不含結尾斜線）、`PORTAL_GOOGLE_CLIENT_ID`
 - [ ] `PORTAL_TRUSTED_HOPS`（先填 1，上線後用辦公室實測）
+- [ ] `PORTAL_ENABLED_MODULES`（第 1 批不要設，或填 `core`；之後依 `LAUNCH_PLAN.md` 分批加 `svc`、`pay`）
 - [ ] `PORTAL_BOOTSTRAP_ADMIN_EMAIL`（第一位系統管理員的 email，必須在上面的網域；**只有第一次部署需要**）
 - [ ] Settings > Environments > `production` > **Required reviewers**：勾選一位核准人（部署前要有人按核准）
 - [ ] （之後想要每次合併自動部署）新增變數 `GCP_AUTO_DEPLOY` = `true`

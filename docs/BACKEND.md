@@ -40,6 +40,7 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 | `STORAGE_BUCKET` | Cloud Storage 儲存桶名稱（`STORAGE_DRIVER=gcs` 時） | 必填（`setup.sh` 會建，預設「專案ID-zengxin-files」） |
 | `STORAGE_DIR` | 本機資料夾（`STORAGE_DRIVER=local`；沒指定驅動但有設這個，就用 local） | 不能用（Cloud Run 的磁碟重啟就消失） |
 | `MAX_UPLOAD_MB` | 附件大小上限，1 到 25，預設 10 | 選填 |
+| `ENABLED_MODULES` | 開哪些模組（逗號分隔）：`core`（永遠開：登入、打卡、請假／加班／補打卡簽核、附件、員工、稽核）、`svc`（仁寶）、`pay`（時薪、拆帳、月薪資料、勞健退、薪資單）。**沒開的模組路由不存在（404）、選單不顯示、`/api/me` 的相關旗標為 false。** 沒設定時：正式環境只開 `core`，本機與測試全開；不認識的名稱會拒絕啟動 | 選填（GitHub 變數 `PORTAL_ENABLED_MODULES`，預設 `core`；分批上線見 `LAUNCH_PLAN.md`） |
 | `DEV_LOGIN` | 假登入，只在非正式環境有效 | 不要設（設了會拒絕啟動） |
 
 ## 上線

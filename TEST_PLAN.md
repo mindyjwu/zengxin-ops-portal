@@ -360,6 +360,8 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 ---
 
+- [ ] 後端模組開關（12/8，`__tests__/server-modules.test.js`、`__tests__/backend-modules.e2e.test.js`、`deploy.test.js`、`gcp-scripts.test.js`）: with `ENABLED_MODULES=core` every `/api/pay/*`, `/api/payslips` and `/api/svc` path (reads and writes, logged in or not) answers 404 `module_disabled`, while punch, leave, requests, employees and audit keep working; `/api/me` lists the modules and turns the pay and 仁寶 flags off; the menu has no 時薪制 / 拆帳制 / 月薪資料 / 我的薪資單 / 仁寶 for HR or a manager; production with no setting opens only `core`; an unknown name refuses to start; the deploy script passes `ENABLED_MODULES` (default `core`). **Manual, after the first real deploy:** with the variable unset, open the deployed site as HR and confirm the menu has no pay items.
+
 ## Test Results Template
 
 **Tester Name:** _______________
