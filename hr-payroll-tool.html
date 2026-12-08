@@ -271,7 +271,14 @@ function computeAll(d104, ins, payroll) {
   const seen = new Map(); [...d104.leaves, ...d104.ots].forEach(x => { if (!known.has(x.id)) seen.set(x.id, x.name); }); d104.punchIds.forEach(id => { if (!known.has(id) && !seen.has(id)) seen.set(id, ''); });
   const newcomers = [...seen].map(([id, name]) => ({ id, name }));
   const months = [...ins.months];
-  return { sheets, newcomers, months, cycle: d104.cycle, problems: [...d104.problems, ...ins.problems, ...payroll.problems] };
+  /* 勞健保帳單約每月 18 日才出來，公司按收到的帳單後扣，所以扣的是「比薪資月份早一個月」的帳單（離職時可能一次扣兩期）：檢查月份對不對得上 */
+  const notes = [], pm = (((payroll.sheets[0] || {}).month || '').match(/(\d{3})年\s*(\d{1,2})月/) || []), payIdx = pm[1] ? (+pm[1] + 1911) * 12 + (+pm[2] - 1) : null;
+  months.forEach(m => { const x = m.match(/^(\d{3})\/(\d{2})$/); if (!x || payIdx == null) return; const lag = payIdx - ((+x[1] + 1911) * 12 + (+x[2] - 1));
+    notes.push(lag === 1 ? `勞健保帳單月份 ${m} 比薪資月份（${pm[1]}年${pm[2]}月）早一個月，符合現行做法。` : `勞健保帳單月份 ${m} 與薪資月份（${pm[1]}年${pm[2]}月）相差 ${lag} 個月（現行做法是早一個月；離職時可能一次扣兩期），請確認拿對帳單。`); });
+  /* 104 建立當月發薪資料時，要勾選涵蓋所有相關員工的薪資科目：列出這個月有金額的 104 欄位，照著勾 */
+  const col104 = { '基本薪資': e => e.base, '職務津貼（＝專業加給）': e => e.prof, '訪案津貼': e => e.visit, 'AA獎金': e => e.aa, '其他獎金': e => e.incentive, '免稅加班費': e => e.M, '勞保費': e => e.N, '健保費': e => e.O, '請假扣款(應稅)': e => e.K, '勞健保補扣': e => e.retro };
+  const items104 = Object.entries(col104).filter(([, f]) => sheets.some(sh => sh.rows.some(e => f(e) !== 0))).map(([k]) => k);
+  return { sheets, newcomers, months, notes, items104, cycle: d104.cycle, problems: [...d104.problems, ...ins.problems, ...payroll.problems] };
 }
 
 /* ---- 輸出：計薪結果（和原始計薪檔同欄位順序的數值）、104 貼上用、核對與提醒 ---- */
@@ -286,10 +293,10 @@ function buildOutputs(res) {
     rows.push(['總計', '', '', '', ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(sum)]);
     sheets.push({ name: s.name, rows, widths: PAYROLL_COLS.map((c, i) => i === 28 ? 50 : 12) });
   });
-  const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '職務津貼（＝專業加給）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）']];
+  const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '職務津貼（＝專業加給）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）', '勞退自提（人資說放在「勞健保補扣」欄；是否從實領扣待用範例核對）']];
   res.sheets.forEach(s => s.rows.forEach(e => { const add = e.base + e.prof + e.visit + e.aa + e.incentive + e.M, sub = e.N + e.O + e.K + e.retro;
-    p104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other]); }));
-  const chk = [['核對與提醒'], ['出勤期間', res.cycle ? res.cycle.from + '～' + res.cycle.to : '（104 檔案裡沒有寫）'], ['勞健保計費年月', res.months.join('、') || '（沒有讀到）'], []];
+    p104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other, e.AD]); }));
+  const chk = [['核對與提醒'], ['出勤期間', res.cycle ? res.cycle.from + '～' + res.cycle.to : '（104 檔案裡沒有寫）'], ['勞健保計費年月', res.months.join('、') || '（沒有讀到）'], ...res.notes.map(n => [n]), ['104 建立當月發薪資料時要勾選的薪資科目（這個月有金額的）', res.items104.join('、') || '（沒有）'], []];
   res.sheets.forEach(s => s.rows.filter(e => e.flags.length).forEach(e => chk.push([s.name, e.id, e.name, e.flags.join('；')])));
   if (res.newcomers.length) { chk.push([], ['檢查有無新人未計薪到：104 有紀錄、但不在原始計薪檔的人']); res.newcomers.forEach(n => chk.push([n.id, n.name])); }
   if (res.problems.length) { chk.push([], ['讀檔問題']); res.problems.forEach(p => chk.push([p])); }
@@ -320,6 +327,8 @@ function render() {
   const r = S.res, out = $('out'); if (!r) { out.innerHTML = ''; return; }
   const total = r.sheets.reduce((a, s) => a + s.rows.length, 0), flagged = r.sheets.reduce((a, s) => a + s.rows.filter(e => e.flags.length).length, 0);
   let h = `<div class="card"><h2>計算結果</h2><div class="muted">出勤期間：<b>${esc(r.cycle ? r.cycle.from + '～' + r.cycle.to : '（104 檔案裡沒有寫）')}</b>　勞健保計費年月：<b>${esc(r.months.join('、') || '（沒有讀到）')}</b>　共 ${total} 人，${flagged} 人有提醒。請確認這兩個期間對得上你這個月的薪資。</div>`;
+  if (r.notes.length) h += `<div class="note" role="note">${r.notes.map(n => esc(n)).join('<br>')}</div>`;
+  h += `<div class="muted" style="margin-top:8px">在 104 建立當月發薪資料時，要勾選涵蓋所有相關員工的薪資科目；這個月有金額的是：<b>${esc(r.items104.join('、') || '（沒有）')}</b></div>`;
   if (r.problems.length) h += `<div class="note crit" role="alert"><b>讀檔問題</b><ul>${r.problems.map(p => '<li>' + esc(p) + '</li>').join('')}</ul></div>`;
   if (r.newcomers.length) h += `<div class="note" role="alert"><b>檢查有無新人未計薪到：</b>104 有紀錄、但不在原始計薪檔的人 — ${r.newcomers.map(n => esc(n.id + ' ' + n.name)).join('、')}</div>`;
   h += `<div class="row"><button class="primary" id="dl">下載計薪結果（.xlsx）</button><span class="muted">含各機構分頁、「104 貼上用」、「核對與提醒」</span></div></div>`;

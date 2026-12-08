@@ -118,6 +118,25 @@ test.describe('HR payroll helper (hr-payroll-tool.html)', () => {
     expect(await page.evaluate(() => S.res.sheets[0].rows[2].flags.join('；'))).toContain('健保有追溯更調 50 元');
   });
 
+  test('insurance month lag is checked against the pay month, and the 104 pay items that have amounts are listed', async ({ page }) => {
+    await load(page); await runAll(page);
+    // 薪資月份 115年11月，勞健保帳單 115/10：早一個月，符合現行做法
+    await expect(page.locator('#out')).toContainText('比薪資月份（115年11月）早一個月，符合現行做法');
+    const r = await page.evaluate(() => ({ notes: S.res.notes, items: S.res.items104 }));
+    expect(r.items).toEqual(['基本薪資', '職務津貼（＝專業加給）', '訪案津貼', 'AA獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣']);   // 沒人有「其他獎金」
+    await expect(page.locator('#out')).toContainText('要勾選涵蓋所有相關員工的薪資科目');
+    // 帳單月份不是早一個月（例如拿到兩個月前的帳單）：提醒
+    const F = await page.evaluate(makeFixtures); F.ins.find(x => x.name === '健保').rows.forEach(row => { if (row[0] === '115/10') row[0] = '115/09'; });
+    await page.click('#clear');
+    await attach(page, 'f104', '104.xlsx', F.d104); await attach(page, 'fins', '勞健退.xlsx', F.ins); await attach(page, 'fpay', '原始計薪檔.xlsx', F.payroll); await page.click('#run');
+    await expect(page.locator('#out')).toContainText('相差 2 個月');
+    // 104 貼上用最後一欄：勞退自提（人資說放在「勞健保補扣」欄，是否從實領扣待核對，所以只列出來不動實領）
+    const book = await page.evaluate(async () => { let blob = null; window.saveBlob = b => { blob = b; }; document.getElementById('dl').click(); return (await xlsxRead(await blob.arrayBuffer(), null, true)).map(s => ({ name: s.name, rows: s.rows })); });
+    const paste = book.find(x => x.name === '104 貼上用').rows, p = paste.find(row => row && row[0] === 'TS001');
+    expect(paste[0][18]).toContain('勞退自提'); expect(Number(p[18])).toBe(2160); expect(Number(p[16])).toBe(36450);
+    expect(book.find(x => x.name === '核對與提醒').rows.map(row => (row || []).join('|')).join('\n')).toContain('相差 2 個月');
+  });
+
   test('Clear removes everything from the screen and memory', async ({ page }) => {
     await load(page); await runAll(page);
     await page.click('#clear');
