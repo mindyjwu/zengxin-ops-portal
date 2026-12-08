@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>104 薪資試算：待確認事項</title>
+<meta name="description" content="104 出勤資料匯入與薪資試算：規則清單（已確認／待確認／有衝突）與待確認事項。只有規則與問題，沒有任何員工或薪資資料。">
+<style>
+:root{ --ground:#F5F7F6; --surface:#FFFFFF; --surface-2:#EEF2F0; --line:#DCE3E0; --ink:#16211E; --ink-2:#43534E; --ink-3:#5D6E69; --accent:#1F6F5C; --accent-ink:#FFFFFF; --ok:#2E7D4F; --ok-soft:#DFF0E5; --warn:#9A6410; --warn-soft:#FBEFD8; --crit:#A93A46; --crit-soft:#F8E3E5; --info:#2F5F7D; --info-soft:#E1ECF3; color-scheme:light; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --ground:#111816; --surface:#1A2421; --surface-2:#222E2A; --line:#2F3D38; --ink:#E8EFEC; --ink-2:#B7C5BF; --ink-3:#93A49D; --accent:#4FB79B; --accent-ink:#0C1613; --ok:#6FCB92; --ok-soft:#1B3326; --warn:#E0B060; --warn-soft:#3A2F16; --crit:#E58791; --crit-soft:#3C1F23; --info:#8FBAD6; --info-soft:#1D2D38; color-scheme:dark; } }
+*{box-sizing:border-box} body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.7 system-ui,-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 4px} h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0}
+.note{background:var(--info-soft);border-radius:10px;padding:10px 14px;margin:10px 0}
+.muted{color:var(--ink-3)}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;border:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.crit{background:var(--crit-soft);color:var(--crit)} .chip.info{background:var(--info-soft);color:var(--info)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+button,input,select{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);padding:6px 14px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:560px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top} th{position:sticky;top:0;background:var(--surface-2);white-space:nowrap}
+td.id{white-space:nowrap;font-variant-numeric:tabular-nums} td.nw{white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.ver{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface-2)}
+.ver table{font-size:13.5px} .ver td.n{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>104 薪資試算：規則與待確認事項</h1>
+<div class="note" role="note"><b>這個頁面只有規則和問題，沒有任何員工或薪資資料。</b>規則分「已確認／待確認／有衝突」：只有「已確認」的規則會被計算；其他一律標「未計算（規則未確認）」，不自動套用。<br>
+<b>在取得 104 正式範本並驗證規則之前，產出的檔案不可宣稱能直接上傳 104。</b>設計說明在 <span class="muted">docs/PAYROLL_104_DESIGN.md</span>。</div>
+
+<div class="card">
+  <h2>摘要</h2>
+  <div class="row" id="summary"></div>
+</div>
+
+<div class="card" id="conflict">
+  <h2>例假日（OT-06）：兩個待確認版本，並列、不任選</h2>
+  <div class="muted">虛構範例：日薪 1,200 元、時薪 150 元，例假日出勤 10 小時（來源：會議口述，以及使用者提供的圖片範例）。</div>
+  <div class="cols" style="margin-top:10px">
+    <div class="ver" id="verA"><b>版本 A：會議口述（月薪制）</b>
+      <table><tbody>
+        <tr><td>第 1–8 小時：加給 8 小時工資</td><td class="n">8 × 150 = <b>1,200</b></td></tr>
+        <tr><td>第 9–10 小時：每小時 2 倍時薪</td><td class="n">2 × 150 × 2 = <b>600</b></td></tr>
+        <tr><td>加給合計</td><td class="n"><b>1,800</b></td></tr>
+        <tr><td colspan="2" class="muted">另補 1 日休假</td></tr>
+      </tbody></table></div>
+    <div class="ver" id="verB"><b>版本 B：圖片範例</b>
+      <table><tbody>
+        <tr><td>前 8 小時：1,200 × 2</td><td class="n"><b>2,400</b></td></tr>
+        <tr><td>第 9–10 小時：150 × 2 × 2</td><td class="n"><b>600</b></td></tr>
+        <tr><td>總計</td><td class="n"><b>3,000</b></td></tr>
+        <tr><td colspan="2" class="muted">並補休 1 日</td></tr>
+      </tbody></table></div>
+  </div>
+  <p class="muted" id="diffNote">兩個版本在前 8 小時差 <b>1,200 元</b>。圖片同一頁的文字寫「月薪制：加給 1 日工資（時薪 × 8）」，但範例算式（1,200 × 2）與圖片中「時薪制：出勤幾小時就加給幾小時 × 時薪 × 2」的算法一致。是哪一種人適用哪一個算法，<b>要請人資確認，系統不預設</b>。</p>
+</div>
+
+<div class="card">
+  <h2>規則清單</h2>
+  <div class="row" id="filters" role="group" aria-label="依狀態篩選"></div>
+  <div class="row"><input type="search" id="q" placeholder="搜尋規則編號或內容" aria-label="搜尋規則" style="min-width:240px"><span class="muted" id="count"></span></div>
+  <div class="tablewrap" tabindex="0"><table id="rulesTbl"><thead><tr><th>編號</th><th>類別</th><th>規則</th><th>狀態</th><th>來源</th><th>負責確認人</th><th>證據檔案</th><th>確認日期</th></tr></thead><tbody></tbody></table></div>
+</div>
+
+<div class="card">
+  <h2>待確認事項</h2>
+  <div class="muted">每一項標記負責確認人、證據檔案、確認日期與狀態；「影響規則」是還在等這項才能啟用的規則。</div>
+  <div class="tablewrap" tabindex="0" style="margin-top:8px"><table id="itemsTbl"><thead><tr><th>編號</th><th>事項</th><th>負責確認人</th><th>證據檔案</th><th>確認日期</th><th>狀態</th><th>影響規則</th></tr></thead><tbody></tbody></table></div>
+</div>
+</div>
+<script>
+const REGISTER = {"rules": [{"id": "P-01", "cat": "期間", "text": "出缺勤整理期間：前月 26 日至當月 25 日（104 匯出條件）", "status": "已確認", "source": "12/8 會議（已示範）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "P-02", "cat": "期間", "text": "薪資計算期間：當月 1 日至月底；與出缺勤整理期間分開儲存與顯示", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "P-03", "cat": "期間", "text": "26～25 日窗口內的請假、加班，歸到哪個薪資月", "status": "待確認", "source": "12/8 會議沒講清楚", "owner": "人資主管", "evidence": "一筆實際範例（Q-12）", "date": "—"}, {"id": "D-01", "cat": "資料", "text": "104 打卡資料可依員工範圍（指定員工或只選在職）匯出，結果在「工作處理」下載", "status": "已確認", "source": "12/8 會議（已示範）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "D-02", "cat": "資料", "text": "司機可能一天分段打卡（兩段）", "status": "已確認", "source": "10/20 會議（既有規則）", "owner": "人資主管", "evidence": "會議記錄 10/20", "date": "2026-10-20"}, {"id": "D-03", "cat": "資料", "text": "打卡異常列為待確認並人工確認，不直接推定扣薪或加班", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "D-04", "cat": "資料", "text": "員工編號是主要對應鍵（姓名、身分證號不當鍵，也不進公開或共用測試環境）", "status": "已確認", "source": "12/8 會議、12/6 保密決定", "owner": "專案負責人", "evidence": "決議清單 12/6", "date": "2026-12-06"}, {"id": "D-05", "cat": "資料", "text": "現行做法：公司自製 Excel 計薪，再依 104 格式上傳，104 主要供員工查詢薪資內容", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-01", "cat": "加班", "text": "只有打卡時間延長、沒有提出加班單，不計入加班薪資", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-02", "cat": "加班", "text": "加班單須記錄日期、起迄時間、加班類型、核准狀態，以及員工選擇「加班費」或「補休」", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-03", "cat": "加班", "text": "休息日及例假日出勤須先向公司報備並取得同意；事前告知不等於實際出勤，實際出勤後仍須提交加班單", "status": "已確認", "source": "12/8 會議（口述）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-04", "cat": "加班", "text": "平日：前 2 小時 1.34 倍，其後 1.67 倍（做成可設定規則，不寫死為法規）", "status": "已確認", "source": "12/8 會議（口述）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-05", "cat": "加班", "text": "休息日：前 2 小時 1.34 倍；第 3–8 小時 1.67 倍；超過 8 小時 2.67 倍", "status": "已確認", "source": "12/8 會議（口述）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "OT-06", "cat": "加班", "text": "例假日：口述算法與圖片範例不同，並列為兩個待確認版本，不任選一個套用（見下方並列比較）", "status": "有衝突", "source": "12/8 會議口述；使用者提供的圖片", "owner": "人資主管", "evidence": "人資的計算總表（Q-05）", "date": "—"}, {"id": "OT-07", "cat": "加班", "text": "國定假日算法尚未取得，不推算", "status": "待確認", "source": "12/8 會議：人資說會提供計算總表", "owner": "人資主管", "evidence": "計算總表（Q-05）", "date": "—"}, {"id": "OT-08", "cat": "加班", "text": "每日加班 4 小時、每月 46 小時上限：先做成警示與待審核規則，不自動裁掉工時", "status": "待確認", "source": "12/8 會議提到", "owner": "人資主管", "evidence": "書面規定（Q-06）", "date": "—"}, {"id": "OT-09", "cat": "加班", "text": "員工提交加班單時選加班費或補休；選補休就不給加班費；例假日另有必須補給的 1 日休假", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "L-01", "cat": "請假", "text": "病假半薪、可按小時計（例：病假 3 小時，給付相當於 1.5 小時薪資）；收據可事後補", "status": "已確認", "source": "12/8 會議（口述）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "L-02", "cat": "請假", "text": "生理假每月 1 天、不需收據；薪資處理與不足一天的換算", "status": "待確認", "source": "12/8 會議只說到每月 1 天、免收據", "owner": "人資主管", "evidence": "書面規定（Q-06）", "date": "—"}, {"id": "L-03", "cat": "請假", "text": "事假、家庭照顧假的扣款方式（整日或半日）與不足一天的換算", "status": "待確認", "source": "原始計薪檔有公式，但會議沒有確認", "owner": "人資主管", "evidence": "書面規定（Q-06）", "date": "—"}, {"id": "L-04", "cat": "請假", "text": "特休的薪資處理與結算", "status": "待確認", "source": "尚未討論", "owner": "人資主管", "evidence": "書面規定（Q-02）", "date": "—"}, {"id": "L-05", "cat": "請假", "text": "公假：公司派訓、帶薪", "status": "公司作業說明（待核准）", "source": "12/8 會議案例", "owner": "人資主管", "evidence": "核准紀錄", "date": "—"}, {"id": "L-06", "cat": "請假", "text": "天災停班：該公司做法為給薪", "status": "公司作業說明（待核准）", "source": "12/8 會議案例", "owner": "人資主管", "evidence": "核准紀錄", "date": "—"}, {"id": "L-07", "cat": "請假", "text": "各類請假不足一天、或請假單位為「天」時的換算", "status": "待確認", "source": "尚未說明", "owner": "人資主管", "evidence": "書面規定（Q-06）", "date": "—"}, {"id": "L-08", "cat": "請假", "text": "忘刷、遲到、早退是否扣款", "status": "待確認", "source": "12/8 會議未說明", "owner": "人資主管", "evidence": "書面規定（Q-06）", "date": "—"}, {"id": "A-01", "cat": "加給與扣項", "text": "專業加給：取得資格後每月固定發放；須支援員工與加給項目的對應及生效、終止日期。逐人設定尚未核對", "status": "已確認", "source": "12/8 會議（原則）", "owner": "人資主管", "evidence": "員工加給對照（Q-02）", "date": "2026-12-08"}, {"id": "A-02", "cat": "加給與扣項", "text": "訪案津貼：每到訪一次 50 元，次數由當事人按月提供", "status": "已確認", "source": "12/8 會議（口述）", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "A-03", "cat": "加給與扣項", "text": "AA 獎金：須先符合照護資格，依實際使用天數核銷（政府撥款）；日照員工 70%、居家員工 50% 為口述。政府撥款金額、50%／20% 兩個池與請假換算尚待確認，**目前不可自動計算**", "status": "待確認", "source": "12/8 會議；人資說要請負責 AA 的同事回答", "owner": "負責 AA 獎金的同事", "evidence": "分配規則文件（Q-08）", "date": "—"}, {"id": "A-04", "cat": "加給與扣項", "text": "勞健保收到帳單後扣（帳單約每月 18 日產生），比薪資月份慢一個月；須記錄「費用所屬月份」與「實際扣款月份」", "status": "已確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "A-05", "cat": "加給與扣項", "text": "勞健保補扣：彈性欄位，用於漏扣款項；每筆須保留原因、所屬月份、原金額與審核人", "status": "已確認", "source": "12/8 會議；機制為專案要求", "owner": "人資主管", "evidence": "會議記錄 12/8", "date": "2026-12-08"}, {"id": "A-06", "cat": "加給與扣項", "text": "勞退自提：上限 6%；欄位對應（人資提到放在「勞健保補扣」欄）與實領扣除公式要用一筆範例核對", "status": "待確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "一筆實際範例（Q-07）", "date": "—"}, {"id": "A-07", "cat": "加給與扣項", "text": "二代健保：適用門檻、2.11% 算法與對象尚未確認，不得直接啟用自動扣款", "status": "待確認", "source": "12/8 會議剛開始討論", "owner": "人資主管", "evidence": "正式規則（Q-07）", "date": "—"}, {"id": "A-08", "cat": "加給與扣項", "text": "所有計算明示小數與進位規則；104 與自製 Excel 可能差數元，不默認兩者相同", "status": "待確認", "source": "12/8 會議（設計原則）", "owner": "專案負責人", "evidence": "各項進位方式（Q-07）", "date": "—"}, {"id": "A-09", "cat": "加給與扣項", "text": "實發為負數、新人／離職／留停月中的計算方式", "status": "待確認", "source": "尚未提到", "owner": "人資主管", "evidence": "書面規定（Q-09）", "date": "—"}, {"id": "A-10", "cat": "加給與扣項", "text": "時薪基準：全薪（底薪＋專業加給）÷ 240", "status": "待確認", "source": "人資原始計薪檔公式（12/6），會議未再說明", "owner": "人資主管", "evidence": "原始計薪檔（已提供）、書面確認", "date": "—"}, {"id": "X-01", "cat": "匯出", "text": "匯出可對照 104「員工發薪紀錄匯入格式」；取得正式範本及驗證規則前，不宣稱產出的檔案可直接上傳 104", "status": "已確認", "source": "專案原則（12/8）", "owner": "專案負責人", "evidence": "本頁", "date": "2026-12-08"}, {"id": "X-02", "cat": "匯出", "text": "104 能否直接上傳 .xlsx（下載的範本是 .xls）、完整匯入步驟、報錯處理、上傳核對與撤回／補發", "status": "待確認", "source": "12/8 會議尚未確認", "owner": "人資主管", "evidence": "104 發薪紀錄範本與操作示範（Q-03）", "date": "—"}, {"id": "X-03", "cat": "匯出", "text": "人工覆核後才可匯出；人工調整須填原因並由另一人覆核", "status": "已確認", "source": "專案要求（12/8）", "owner": "專案負責人", "evidence": "本頁", "date": "2026-12-08"}, {"id": "X-04", "cat": "匯出", "text": "104 各類資料的保存年限（打卡紀錄法規要求 5–7 年；其他以 104 現行年限為參考）", "status": "待確認", "source": "12/8 會議", "owner": "人資主管", "evidence": "104 現行年限（Q-10）", "date": "—"}], "items": [{"id": "Q-01", "topic": "104 員編規則、完整員編與部門對照表", "owner": "人資主管", "evidence": "人資說已下載員編與部門資料、會寄給專案負責人（檔案尚未收到）", "date": "—", "status": "待確認", "blocks": "D-04"}, {"id": "Q-02", "topic": "各員工加給項目與生效／終止條件；「結構類」欄位定義", "owner": "人資主管", "evidence": "員工加給對照、結構類說明", "date": "—", "status": "待確認", "blocks": "A-01、L-04"}, {"id": "Q-03", "topic": "104 發薪紀錄範本、實際匯入步驟、.xlsx 是否可用、錯誤訊息、上傳後核對及撤回／補發流程", "owner": "人資主管", "evidence": "範本（.xls）、操作示範（已看到新增發薪紀錄的畫面，完整流程未示範）", "date": "—", "status": "待確認", "blocks": "X-02"}, {"id": "Q-04", "topic": "年終獎金、代扣單、兆豐與土銀匯款檔的固定格式", "owner": "人資主管、會計", "evidence": "三份固定格式檔", "date": "—", "status": "待確認", "blocks": "X-01"}, {"id": "Q-05", "topic": "國定假日與例假日正式計算規則；核對圖片範例與口述的差異", "owner": "人資主管", "evidence": "計算總表（人資說會提供）", "date": "—", "status": "有衝突", "blocks": "OT-06、OT-07"}, {"id": "Q-06", "topic": "忘刷、遲到、早退及不足一天的各類請假如何計算", "owner": "人資主管", "evidence": "書面規定", "date": "—", "status": "待確認", "blocks": "L-02、L-03、L-07、L-08、OT-08"}, {"id": "Q-07", "topic": "二代健保、勞退自提及勞健保補扣的正式公式與欄位對應", "owner": "人資主管", "evidence": "一筆實際範例＋書面公式", "date": "—", "status": "待確認", "blocks": "A-05、A-06、A-07、A-08"}, {"id": "Q-08", "topic": "AA 獎金總額、50%／20% 兩個池及請假換算", "owner": "負責 AA 獎金的同事", "evidence": "分配規則文件", "date": "—", "status": "待確認", "blocks": "A-03"}, {"id": "Q-09", "topic": "實發為負數、新人／離職／留停月中計算方式", "owner": "人資主管", "evidence": "書面規定", "date": "—", "status": "待確認", "blocks": "A-09"}, {"id": "Q-10", "topic": "104 各類資料保存年限", "owner": "人資主管", "evidence": "104 現行年限", "date": "—", "status": "待確認", "blocks": "X-04"}, {"id": "Q-11", "topic": "測試帳號「企業大師」權限及示範安排", "owner": "人資主管", "evidence": "104 客服開通紀錄；示範時間（104 系統恢復後）", "date": "—", "status": "待確認", "blocks": "X-02"}, {"id": "Q-12", "topic": "26～25 日窗口內的請假、加班歸到哪個薪資月", "owner": "人資主管", "evidence": "一筆實際範例", "date": "—", "status": "待確認", "blocks": "P-03"}]};
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const cls = s => s === '已確認' ? 'ok' : s === '有衝突' ? 'crit' : s.startsWith('公司作業') ? 'info' : 'warn';
+const STATUSES = ['已確認', '待確認', '有衝突', '公司作業說明（待核准）'];
+let statusFilter = '', query = '';
+function inlineBold(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+function render() {
+  const R = REGISTER.rules, I = REGISTER.items;
+  document.getElementById('summary').innerHTML = STATUSES.map(s => `<span class="chip ${cls(s)}" data-sum="${esc(s)}">${esc(s)}：${R.filter(r => r.status === s).length}</span>`).join('') + `<span class="chip">待確認事項：${I.filter(i => i.status !== '已確認').length} / ${I.length}</span>`;
+  document.getElementById('filters').innerHTML = ['全部', ...STATUSES].map(s => `<button type="button" data-filter="${s === '全部' ? '' : esc(s)}" aria-pressed="${(s === '全部' ? '' : s) === statusFilter}">${esc(s)}</button>`).join('');
+  const shown = R.filter(r => (!statusFilter || r.status === statusFilter) && (!query || (r.id + r.text + r.cat).toLowerCase().includes(query.toLowerCase())));
+  document.getElementById('count').textContent = `顯示 ${shown.length} / ${R.length} 條`;
+  document.querySelector('#rulesTbl tbody').innerHTML = shown.map(r => `<tr data-rule="${r.id}" data-status="${esc(r.status)}"><td class="id"><b>${r.id}</b></td><td class="nw">${esc(r.cat)}</td><td>${inlineBold(r.text)}</td><td><span class="chip ${cls(r.status)}">${esc(r.status)}</span></td><td>${esc(r.source)}</td><td class="nw">${esc(r.owner)}</td><td>${esc(r.evidence)}</td><td class="nw">${esc(r.date)}</td></tr>`).join('');
+  document.querySelector('#itemsTbl tbody').innerHTML = I.map(i => `<tr data-item="${i.id}"><td class="id"><b>${i.id}</b></td><td>${esc(i.topic)}</td><td class="nw">${esc(i.owner)}</td><td>${esc(i.evidence)}</td><td class="nw">${esc(i.date)}</td><td><span class="chip ${cls(i.status)}">${esc(i.status)}</span></td><td class="nw">${esc(i.blocks)}</td></tr>`).join('');
+  document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { statusFilter = b.dataset.filter; render(); });
+}
+document.getElementById('q').oninput = e => { query = e.target.value; render(); };
+render();
+</script>
+</body>
+</html>
