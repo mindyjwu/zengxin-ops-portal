@@ -205,8 +205,9 @@ const teamCur = r => r.kind==='biz' ? (r.steps.find(x=>x.st==='wait')||{}).role 
 const teamOpen = r => r.kind==='biz' ? (r.status==='pending'&&teamCur(r)===MGR_ROLE) : r.status==='待簽核';
 const teamLate = r => r.kind==='biz' && r.status==='pending' && ymd(now())>bizDue(r) ? Math.round((new Date(ymd(now())+'T00:00:00')-new Date(bizDue(r)+'T00:00:00'))/86400000) : 0;
 let S = {tab:'punch', role:'staff', team:null, mgrFilter:'all', pick:[], punches:{}, ot:[], fix:[], leave:[], biz:null, bizKind:'quote', sel:null, hoursView:'ot', err:'', shift:'normal'};
+let LAST_PUNCH=0;
 function load(){ try{ const j=JSON.parse(localStorage.getItem(KEY)||'null'); if(j&&typeof j==='object') S={...S,...j,tab:(j.role==='mgr'?'appr':'punch'),err:'',sel:null}; }catch(e){} }
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,team:S.team,role:S.role,shift:S.shift})); }catch(e){} }
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify({punches:S.punches,ot:S.ot,fix:S.fix,leave:S.leave,biz:S.biz,team:S.team,role:S.role,shift:S.shift})); return true; }catch(e){ return false; } }   // 回傳有沒有存成功：手機儲存空間滿或被封鎖時要讓人知道
 function toast(m){ document.querySelectorAll('.toast').forEach(x=>x.remove()); const t=document.createElement('div'); t.className='toast'; t.setAttribute('role','status'); t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
 
 /* ---------- 示範出勤紀錄：本月、今天以前，依日期固定產生（不是真實資料） ---------- */
@@ -424,11 +425,13 @@ const need = (v,msg) => v&&String(v).trim() ? '' : msg;
 function bind(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ S.tab=b.dataset.tab; S.err=''; S.sel=null; render(); scrollTo(0,0); });
   const pb=document.getElementById('punchBtn');
-  if(pb) pb.onclick=()=>{ const n=now(), d=ymd(n), r=S.punches[d]=normRec(S.punches[d]), sh=SHIFTS[r.segs.length?(r.shift||S.shift):S.shift]||SHIFTS.normal, act=nextAction(r,sh); if(!act) return;
+  if(pb) pb.onclick=()=>{ if(Date.now()-LAST_PUNCH<3000) return;        // 手滑連點兩下不會變成「上班又馬上下班」
+    const n=now(), d=ymd(n), r=S.punches[d]=normRec(S.punches[d]), sh=SHIFTS[r.segs.length?(r.shift||S.shift):S.shift]||SHIFTS.normal, act=nextAction(r,sh); if(!act) return;
     if(!r.segs.length) r.shift=S.shift;
     const off=!navigator.onLine;
     if(act.kind==='in') r.segs.push({in:hm(n),pending:off}); else { const x=r.segs[act.idx]; x.out=hm(n); if(off) x.pending=true; }
-    save(); render(); toast(`${act.kind==='in'?'上班':'下班'}打卡完成 ${hm(n)}${off?'（先存在手機，連上網路後自動上傳）':''}`); };
+    LAST_PUNCH=Date.now(); const saved=save(); render();
+    toast(saved ? `${act.kind==='in'?'上班':'下班'}打卡完成 ${hm(n)}${off?'（先存在手機，連上網路後自動上傳）':''}` : `⚠ 這筆打卡沒有存下來：手機的儲存空間不足或被封鎖，請清出空間後再打一次，或請主管協助補打卡`); };
   const ss=document.getElementById('shiftSel'); if(ss) ss.onchange=()=>{ S.shift=ss.value; save(); render(); };
   const up=document.getElementById('undoPunch'); if(up) up.onclick=()=>{ delete S.punches[todayStr()]; save(); render(); };
   document.querySelectorAll('[data-hv]').forEach(b=>b.onclick=()=>{ S.hoursView=b.dataset.hv; S.err=''; render(); });

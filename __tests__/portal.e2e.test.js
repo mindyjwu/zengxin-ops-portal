@@ -2349,6 +2349,22 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await page.click('#otForm .btn'); await expect(page.locator('#otErr')).toContainText('46');
   });
 
+  test('a double tap on the punch button records one punch, not a punch-in followed by an instant punch-out', async ({ page }) => {
+    await openM(page);
+    await page.locator('#punchBtn').dblclick();
+    const segs = await page.evaluate(() => Object.values(S.punches).flatMap(r => r.segs).filter(g => g.in === hm(now())));
+    expect(segs).toHaveLength(1); expect(segs[0].out).toBeUndefined();                              // 只有「上班」，沒有同一分鐘的「下班」
+    await expect(page.locator('.toast')).toHaveCount(1);
+  });
+
+  test('when the phone cannot store the punch, the person is told instead of seeing a success message', async ({ page }) => {
+    await openM(page);
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('quota'); }; });
+    await page.click('#punchBtn');
+    await expect(page.locator('.toast')).toContainText('這筆打卡沒有存下來');
+    await expect(page.locator('.toast')).not.toContainText('打卡完成');
+  });
+
   test('the phone clock and the punch confirmation show hours and minutes only, no seconds', async ({ page }) => {
     await openM(page);
     await expect(page.locator('#clk')).toHaveText(/^\d{2}:\d{2}$/);
@@ -3075,11 +3091,12 @@ test.describe('10/20 phone clock-in: shifts, offline, no location on the phone',
     await expect(page.locator('#view')).toContainText('早上兩小時＋下午兩小時，共四小時');
   });
   test('driver shift has two segments: four punches in a day', async ({ page }) => {
-    await page.goto(M);
+    await page.clock.install(); await page.goto(M);
     await page.selectOption('#shiftSel', 'driver');
     for (const label of ['上班打卡', '下班打卡', '上班打卡', '下班打卡']) {
       await expect(page.locator('#punchBtn')).toContainText(label);
       await page.click('#punchBtn');
+      await page.clock.fastForward(3500);                                                  // 打卡後 3 秒內的重複點擊會被忽略，真人兩次打卡不會這麼近
     }
     await expect(page.locator('.punch[disabled]')).toContainText('今日已完成');
     await expect(page.locator('#view')).toContainText('第 2 段 下班');
@@ -3090,6 +3107,7 @@ test.describe('10/20 phone clock-in: shifts, offline, no location on the phone',
     await page.click('#punchBtn');
     await expect(page.locator('#view .chip.ok', { hasText: '準時' })).toBeVisible();      // 一般班 08:00
     await page.click('#undoPunch');
+    await page.clock.fastForward(3500);
     await page.selectOption('#shiftSel', 'special');                                       // 特殊班 07:45
     await page.click('#punchBtn');
     await expect(page.locator('#view .chip.warn', { hasText: '遲到' })).toBeVisible();
