@@ -19,6 +19,21 @@ test.describe('104 payroll open items page', () => {
     await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(R.rules.length);
   });
 
+  test('12/8 answers: .xlsx can be uploaded but the format still has to be verified; the supplementary premium and the AA bonus stay pending with their facts recorded', async ({ page }) => {
+    await page.goto(PAGE);
+    const R = Object.fromEntries((await page.evaluate(() => REGISTER.rules)).map(r => [r.id, r]));
+    expect(R['X-05'].status).toBe('已確認'); expect(R['X-05'].text).toContain('尚未驗證為 104 可上傳格式');         // .xlsx 可上傳，但我們的格式還沒驗證
+    expect(R['X-02'].status).toBe('待確認'); expect(R['X-02'].text).toContain('完整匯入步驟');
+    expect(R['A-07'].status).toBe('待確認');
+    for (const w of ['2.11%', '29,500', '20,000', '兩個門檻不能混用', '不得直接啟用自動扣款', '尚未讀原文']) expect(R['A-07'].text, w).toContain(w);   // 兩個不同門檻不混用，且標明查證程度
+    expect(R['A-03'].status).toBe('待確認');
+    for (const w of ['70%', '50%', '不是已確認的第二筆政府撥款', '不自動發薪']) expect(R['A-03'].text, w).toContain(w);
+    // 二代健保與 AA 獎金的資料表設計都在設計文件裡
+    expect(DOC).toContain('supplementary_premium_inputs'); expect(DOC).toContain('aa_allocations');
+    expect(await page.evaluate(() => 29500 * 0.0211)).toBeCloseTo(622.45, 2);                                   // 單次 29,500 元的 2.11%
+    expect(Math.round(30000 * 0.0211)).toBe(633);                                                                // 單次 30,000 元的 2.11% ＝ 633
+  });
+
   test('the status filter and search work', async ({ page }) => {
     await page.goto(PAGE);
     const n = await page.evaluate(() => REGISTER.rules.filter(r => r.status === '待確認').length);
