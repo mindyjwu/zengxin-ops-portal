@@ -286,7 +286,7 @@ function buildOutputs(res) {
     rows.push(['總計', '', '', '', ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(sum)]);
     sheets.push({ name: s.name, rows, widths: PAYROLL_COLS.map((c, i) => i === 28 ? 50 : 12) });
   });
-  const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '專業加給（請貼到對應的 104 欄位）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）']];
+  const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '職務津貼（＝專業加給）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）']];
   res.sheets.forEach(s => s.rows.forEach(e => { const add = e.base + e.prof + e.visit + e.aa + e.incentive + e.M, sub = e.N + e.O + e.K + e.retro;
     p104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other]); }));
   const chk = [['核對與提醒'], ['出勤期間', res.cycle ? res.cycle.from + '～' + res.cycle.to : '（104 檔案裡沒有寫）'], ['勞健保計費年月', res.months.join('、') || '（沒有讀到）'], []];
