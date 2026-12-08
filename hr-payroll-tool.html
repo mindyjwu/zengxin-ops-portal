@@ -245,7 +245,7 @@ function computeRow(e, ctx) {
   const dPersonal = hrs.personal / 8, dSick = hrs.sick / 8, dPublic = hrs.public / 8;
   const K = day * dPersonal + day * 0.5 * dSick;
   const ot = otHours(ctx.d104.ots, e.id), hr = E / 240;
-  const M = Math.ceil(OT_MULTS.reduce((a, m, i) => a + Math.round(hr * m) * ot.h[i], 0) - 1e-9);
+  const M = Math.ceil(OT_MULTS.reduce((a, m, i) => a + Math.round(hr * m) * ot.h[i], 0) - 1e-9) || 0;    // 沒加班時是 0，不是 -0（畫面會顯示成「-0」）
   const L = Math.round(e.base + e.visit + e.prof + e.aa + e.incentive - K);
   const lb = ctx.labor.filter(x => sameName(x.name, e.name)), hl = ctx.health.filter(x => sameName(x.name, e.name)), pn = ctx.pension.filter(x => sameName(x.name, e.name));
   const flags = [];
