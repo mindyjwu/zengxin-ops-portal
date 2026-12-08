@@ -46,6 +46,9 @@ describe('production configuration', () => {
     expect(loadConfig({ STORAGE_DIR: '/tmp/zx' })).toMatchObject({ storageDriver: 'local', storageDir: '/tmp/zx' });
     expect(() => loadConfig({ STORAGE_DRIVER: 'local' })).toThrow('STORAGE_DIR');
     expect(() => loadConfig({ STORAGE_DRIVER: 'gcs' })).toThrow('STORAGE_BUCKET');
+    expect(loadConfig(GOOD).modules).toEqual(['core']);                                       // 正式環境沒設 ENABLED_MODULES：只開 core（薪資路由不存在）
+    expect(loadConfig({ ...GOOD, ENABLED_MODULES: 'core,svc' }).modules).toEqual(['core', 'svc']);
+    expect(() => loadConfig({ ...GOOD, ENABLED_MODULES: 'core,payroll' })).toThrow('ENABLED_MODULES');
   });
   test('outside production there are safe defaults for development', () => {
     expect(loadConfig({})).toMatchObject({ production: false, trustedHops: 1, devLogin: false, databaseUrl: '' });

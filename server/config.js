@@ -2,6 +2,17 @@
  * 讀環境變數、檢查、整理成設定。正式環境缺什麼就一次全部列出來並拒絕啟動，不要等到半夜才發現少設了一個。
  * 非正式環境（本機、測試）有預設值，方便開發。
  */
+/* 模組開關（12/8 後端上線規劃 B0）：core（登入、打卡、請假／加班／補打卡簽核、附件、員工、稽核）永遠開；svc（仁寶）與 pay（薪資、薪資單、勞健退）可關。
+ * 沒設定時：正式環境只開 core（預設安全，薪資路由根本不存在）；本機與測試全開。 */
+const MODULES = ['core', 'svc', 'pay'];
+function resolveModules(raw, production) {
+  const txt = String(raw ?? '').trim();
+  if (!txt) return production ? ['core'] : MODULES.slice();
+  const names = txt.split(',').map(x => x.trim().toLowerCase()).filter(Boolean), bad = names.filter(n => !MODULES.includes(n));
+  if (bad.length) throw new Error('ENABLED_MODULES：不認識的模組「' + bad.join('、') + '」（可用：' + MODULES.join('、') + '）');
+  return MODULES.filter(m => m === 'core' || names.includes(m));
+}
+
 function loadConfig(env = process.env) {
   const production = env.NODE_ENV === 'production', errors = [], get = k => String(env[k] ?? '').trim();
   const origins = get('ALLOWED_ORIGINS').split(',').map(x => x.trim()).filter(Boolean), hopsRaw = get('TRUSTED_HOPS');
@@ -13,6 +24,7 @@ function loadConfig(env = process.env) {
     storageDriver: get('STORAGE_DRIVER') || (get('STORAGE_DIR') ? 'local' : 'memory'), storageDir: get('STORAGE_DIR'), storageBucket: get('STORAGE_BUCKET'),
     maxUploadBytes: (get('MAX_UPLOAD_MB') === '' ? 10 : +get('MAX_UPLOAD_MB')) * 1024 * 1024
   };
+  try { cfg.modules = resolveModules(get('ENABLED_MODULES'), production); } catch (e) { cfg.modules = ['core']; errors.push(e.message); }
   if (!['memory', 'local', 'gcs'].includes(cfg.storageDriver)) errors.push('STORAGE_DRIVER：只能是 memory、local 或 gcs');
   if (cfg.storageDriver === 'local' && !cfg.storageDir) errors.push('STORAGE_DIR：STORAGE_DRIVER=local 時要指定存放檔案的資料夾');
   if (cfg.storageDriver === 'gcs' && !/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(cfg.storageBucket)) errors.push('STORAGE_BUCKET：Cloud Storage 儲存桶名稱（小寫英數、點、底線、連字號）');
@@ -34,4 +46,4 @@ function loadConfig(env = process.env) {
   return cfg;
 }
 
-module.exports = { loadConfig };
+module.exports = { loadConfig, resolveModules, MODULES };

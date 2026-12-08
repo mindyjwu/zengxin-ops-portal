@@ -57,6 +57,8 @@ describe('deploy.sh (dry run)', () => {
   test('the runtime is configured safely: secrets from Secret Manager, Cloud SQL socket, production mode, capped instances', () => {
     const o = sh('scripts/gcp/deploy.sh', BASE, [IMG]).stdout;
     for (const s of ['--set-secrets SESSION_SECRET=zengxin-session-secret:latest,DATABASE_URL=zengxin-database-url:latest', '--add-cloudsql-instances zengxin-test:asia-east1:zengxin-pg', 'NODE_ENV=production', 'ALLOWED_DOMAIN=example.com', 'ALLOWED_ORIGINS=https://portal.example.com', '--max-instances 4', '--service-account zengxin-run@zengxin-test.iam.gserviceaccount.com']) expect(o).toContain(s);
+    expect(o).toContain('@ENABLED_MODULES=core@');                                                // 預設只開 core（分批上線第 1 批）
+    expect(sh('scripts/gcp/deploy.sh', { ...BASE, ENABLED_MODULES: 'core,svc' }, [IMG]).stdout).toContain('@ENABLED_MODULES=core,svc@');
     expect(o).not.toMatch(/SESSION_SECRET=[^z]/); expect(o).not.toContain('DEV_LOGIN');
   });
   test('the runtime is told to keep files in Cloud Storage (so production starts), and the bucket can be renamed', () => {

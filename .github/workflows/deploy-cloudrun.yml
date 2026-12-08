@@ -41,6 +41,7 @@ jobs:
       PORTAL_URL: ${{ vars.PORTAL_URL }}
       GOOGLE_CLIENT_ID: ${{ vars.PORTAL_GOOGLE_CLIENT_ID }}
       TRUSTED_HOPS: ${{ vars.PORTAL_TRUSTED_HOPS || '1' }}
+      ENABLED_MODULES: ${{ vars.PORTAL_ENABLED_MODULES || 'core' }}   # 上線分批：core＝登入、打卡、簽核；第 2 批加 svc；第 3 批加 pay（見 docs/LAUNCH_PLAN.md）
       MIN_INSTANCES: ${{ vars.GCP_MIN_INSTANCES || '1' }}
       MAX_INSTANCES: ${{ vars.GCP_MAX_INSTANCES || '4' }}
       BOOTSTRAP_ADMIN_EMAIL: ${{ vars.PORTAL_BOOTSTRAP_ADMIN_EMAIL }}   # 只有第一次部署要設；之後可以刪掉

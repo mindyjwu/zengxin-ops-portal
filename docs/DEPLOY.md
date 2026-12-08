@@ -37,6 +37,7 @@ GitHub（程式庫）─ GitHub Actions ─(免金鑰登入)─▶ Artifact Regi
 | `ALLOWED_DOMAIN` | 只允許這個 Google Workspace 網域登入 | GitHub 變數 `PORTAL_ALLOWED_DOMAIN` |
 | `ALLOWED_ORIGINS` | 網站網址（https），擋跨站請求 | GitHub 變數 `PORTAL_URL` |
 | `TRUSTED_HOPS` | 伺服器前面有幾層可信任的代理（決定打卡怎麼讀真實 IP） | GitHub 變數 `PORTAL_TRUSTED_HOPS`，**要用辦公室實測** |
+| `ENABLED_MODULES` | 開哪些模組：`core`、`svc`（仁寶）、`pay`（薪資）；沒設＝只開 `core` | GitHub 變數 `PORTAL_ENABLED_MODULES`（預設 `core`；第 2 批加 `svc`，第 3 批加 `pay`，見 `LAUNCH_PLAN.md`） |
 | `BOOTSTRAP_ADMIN_EMAIL` | 第一位系統管理員的 email（員工名冊是空的時才建立一次，之後沒作用） | GitHub 變數 `PORTAL_BOOTSTRAP_ADMIN_EMAIL`（只有第一次部署需要） |
 | `DEV_LOGIN` | 假登入 | **不能設**（正式環境設了會拒絕啟動） |
 
