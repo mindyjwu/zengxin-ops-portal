@@ -10,12 +10,17 @@ permissions:
   pages: write
   id-token: write
 
+# 連續兩次推到 main 時排隊，不要同時部署（不取消正在跑的，最新的那次會接著跑）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,6 +36,16 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+      # GitHub Pages 偶爾會在檔案上傳成功後仍回報「找不到 artifact」（平台端的時間差）：第一次失敗就等 60 秒再試一次，
+      # 第二次也失敗才算失敗（那時才需要人看）
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Wait before retrying the deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+      - name: Deploy to GitHub Pages (retry)
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
