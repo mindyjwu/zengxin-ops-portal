@@ -10,9 +10,9 @@ test.describe('104 payroll open items page', () => {
     await page.goto(PAGE);
     const R = await page.evaluate(() => REGISTER);
     const by = s => R.rules.filter(r => r.status === s).map(r => r.id);
-    expect(by('有衝突')).toEqual(['OT-06']);
+    expect(by('有衝突')).toEqual(['OT-06', 'L-09', 'A-11']);
     expect(by('公司作業說明（待核准）')).toEqual(['L-05', 'L-06']);
-    for (const id of ['OT-01', 'OT-04', 'OT-05', 'L-01', 'P-01', 'P-02', 'A-04']) expect(by('已確認')).toContain(id);
+    for (const id of ['OT-01', 'OT-04', 'OT-05', 'L-01', 'P-01', 'P-02', 'A-04', 'X-06']) expect(by('已確認')).toContain(id);
     for (const id of ['OT-07', 'A-03', 'A-06', 'A-07', 'L-03', 'X-02', 'A-09']) expect(by('待確認')).toContain(id);       // 這些不能被當成已確認
     for (const r of R.rules) { for (const k of ['source', 'owner', 'evidence', 'date', 'text']) expect(String(r[k] || '').length, r.id + ' ' + k).toBeGreaterThan(0);
       if (r.status === '已確認') expect(r.date, r.id).toMatch(/^\d{4}-\d{2}-\d{2}$/); else expect(r.date, r.id).toBe('—'); }       // 沒確認就沒有確認日期
@@ -34,13 +34,24 @@ test.describe('104 payroll open items page', () => {
     expect(Math.round(30000 * 0.0211)).toBe(633);                                                                // 單次 30,000 元的 2.11% ＝ 633
   });
 
+  test('12/8 files: the professional-allowance column and the leave-deduction rounding are recorded as conflicts, the three-way check as confirmed, and the pension / catch-up example is kept as evidence only', async ({ page }) => {
+    await page.goto(PAGE);
+    const R = Object.fromEntries((await page.evaluate(() => REGISTER.rules)).map(r => [r.id, r]));
+    expect(R['A-11'].status).toBe('有衝突'); for (const w of ['職務津貼', '10 個加給欄', '不任選一個']) expect(R['A-11'].text, w).toContain(w);
+    expect(R['L-09'].status).toBe('有衝突'); for (const w of ['日薪', '先無條件捨去', '每一類先乘天數再無條件捨去', '差 1 元']) expect(R['L-09'].text, w).toContain(w);
+    expect(R['X-06'].status).toBe('已確認'); for (const w of ['三方核對', 'A 到 Z', '104']) expect(R['X-06'].text, w).toContain(w);
+    expect(R['A-06'].status).toBe('待確認'); for (const w of ['只有一筆', '勞健保補扣', '仍待人資確認']) expect(R['A-06'].text, w).toContain(w);       // 一筆範例不當定案
+    expect(R['A-07'].text).toContain('1.91%'); expect(R['A-09'].status).toBe('待確認');
+    expect(DOC).toContain('三方核對一致');
+  });
+
   test('the status filter and search work', async ({ page }) => {
     await page.goto(PAGE);
     const n = await page.evaluate(() => REGISTER.rules.filter(r => r.status === '待確認').length);
     await page.click('[data-filter="待確認"]');
     await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(n);
     expect(await page.locator('#rulesTbl tbody tr').evaluateAll(rs => rs.every(r => r.dataset.status === '待確認'))).toBe(true);
-    await page.click('[data-filter="有衝突"]'); await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(1); await expect(page.locator('#rulesTbl')).toContainText('OT-06');
+    await page.click('[data-filter="有衝突"]'); await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(3); await expect(page.locator('#rulesTbl')).toContainText('OT-06'); await expect(page.locator('#rulesTbl')).toContainText('A-11');
     await page.click('[data-filter=""]'); await page.fill('#q', '二代健保'); await expect(page.locator('#rulesTbl tbody tr')).toHaveCount(1); await expect(page.locator('#rulesTbl')).toContainText('A-07');
   });
 
