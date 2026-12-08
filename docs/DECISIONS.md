@@ -72,6 +72,9 @@ Type: **Decide** = can be decided now (recommendation given, not yet a decision)
 - **Production path** — the prototype is static HTML; the stack, login and database for the real build wait for the cloud platform and the permission matrix.
 - **ROI framing** — retiring 104 saves little; the business case rests on other value (hidden HR labour, reporting, integration).
 - **Revenue-share (拆帳制) pay rules** — see action item 9.
+- **Portal demo: add the 20% AA-bonus pool** — owner said not now (12/8); the demo keeps only the 50% pool.
+- **Helper: produce the 土銀 / 兆豐 transfer files** — owner said not now, for data-privacy reasons (12/8): it would need every employee's bank and account number; formats stay recorded (X-07, X-08) but no generator and no account list.
+- **Helper: read the pre-upload workbook's orange area (104 allowance split)** — waits for HR to settle A-11; owner will follow up (12/8).
 
 ## Repo hygiene tasks
 - [ ] Set this repo to **private** (or stop publishing the real operator name via Pages) — owner action in GitHub settings.
