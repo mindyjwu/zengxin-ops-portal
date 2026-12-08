@@ -108,6 +108,8 @@ test.describe('HR payroll helper (hr-payroll-tool.html)', () => {
     const paste = book[1].rows, p = paste.find(r => r && r[0] === 'TS001');
     expect(paste[0].slice(0, 4)).toEqual(['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資']);
     expect(paste[0]).toContain('勞健保補扣（追溯）');
+    expect(paste[0][4]).toBe('職務津貼（＝專業加給）');                                                 // 專業加給貼 104 的「職務津貼」欄（人資 12/8 決定）
+    expect(Number(p[4])).toBe(6000);
     // 應發 = 30,000 + 6,000 + 1,000 + 500 + 0 + 1,808；應減 = 900 + 458 + 1,500；實發 = 應發 − 應減（和原始計薪檔算法一致）
     expect([p[13], p[14], p[15], p[16]].map(Number)).toEqual([39308, 2858, 36450, 36450]);
     const review = book[2].rows.map(r => (r || []).join('|')).join('\n');
