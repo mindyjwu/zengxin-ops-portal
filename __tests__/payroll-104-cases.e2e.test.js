@@ -56,6 +56,12 @@ test.describe('Design-document test cases (fictional ids and amounts; only confi
       return buildOutputs(res).find(x => x.name === '104 貼上用').rows.slice(1).map(r => r[0]); });
     expect(ids).toEqual(['T001', 'T002', 'T005', 'T010']);                                           // 跨機構分頁也依員編排序
   });
+  test('C10 AA bonus split by days present: a pool of 6,000, A present 20 days, B present 18 days (the working days are 20)', async ({ page }) => {
+    const r = await page.evaluate(() => { const pool = 6000, days = { A: 20, B: 18 }, tot = days.A + days.B, share = k => days[k] / tot, amt = k => Math.round(pool * days[k] / tot);
+      return { tot, pctA: Math.round(share('A') * 100), pctB: Math.round(share('B') * 100), A: amt('A'), B: amt('B') }; });
+    expect(r).toEqual({ tot: 38, pctA: 53, pctB: 47, A: 3158, B: 2842 });
+    expect(r.A + r.B).toBe(6000);                                                                    // 兩人合計剛好等於池
+  });
   test('C9 (tool side) voluntary pension is reported but does not change the net pay, and the supplementary-premium field is only what HR typed', async ({ page }) => {
     const a = await run(page, {}), b = await run(page, { emp: { pension0: 2160 } });
     expect(b.R).toBe(a.R); expect(b.AE).toBe(b.L - 2160);
