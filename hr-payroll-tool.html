@@ -244,6 +244,7 @@ function computeRow(e, ctx) {
   ctx.d104.leaves.filter(l => l.id === e.id).forEach(l => { const g = LEAVE_GROUP[l.type]; if (g) hrs[g] += l.hours; else others[l.type] = (others[l.type] || 0) + l.hours; });
   const dPersonal = hrs.personal / 8, dSick = hrs.sick / 8, dPublic = hrs.public / 8;
   const K = day * dPersonal + day * 0.5 * dSick;
+  const Kb = Math.floor(E / 30 * dPersonal + 1e-9) + Math.floor(E / 30 * 0.5 * dSick + 1e-9);        // 另一種進位：誠芯的 Excel 是「每一類先乘天數再捨去」，其他單位是「日薪先捨去再乘天數」
   const ot = otHours(ctx.d104.ots, e.id), hr = E / 240;
   const M = Math.ceil(OT_MULTS.reduce((a, m, i) => a + Math.round(hr * m) * ot.h[i], 0) - 1e-9) || 0;    // 沒加班時是 0，不是 -0（畫面會顯示成「-0」）
   const L = Math.round(e.base + e.visit + e.prof + e.aa + e.incentive - K);
@@ -258,6 +259,7 @@ function computeRow(e, ctx) {
   if (pn.length === 1) AD = pn[0].amt;
   N = N || 0; O = O || 0;
   const R = Math.round(L + M - N - O - e.suppl - e.other);
+  if (Math.round(K) !== Kb) flags.push(`請假扣薪的進位方式：這裡（日薪先捨去再乘天數）算 ${Math.round(K)} 元；誠芯的 Excel 公式（每類先乘天數再捨去）算 ${Kb} 元，差 ${Math.round(K) - Kb} 元，請確認這個單位用哪一種`);
   if (ot.manual.length) flags.push('國定假日／例假日加班未計入，請人工處理：' + ot.manual.join('、'));
   if (ot.over.length) flags.push('加班超過上限：' + ot.over.join('、'));
   if (Object.keys(others).length) flags.push('其他假別（不扣薪）：' + Object.entries(others).map(([k, v]) => `${k} ${v} 小時`).join('、'));
@@ -278,6 +280,7 @@ function computeAll(d104, ins, payroll) {
   /* 104 建立當月發薪資料時，要勾選涵蓋所有相關員工的薪資科目：列出這個月有金額的 104 欄位，照著勾 */
   const col104 = { '基本薪資': e => e.base, '職務津貼（＝專業加給）': e => e.prof, '訪案津貼': e => e.visit, 'AA獎金': e => e.aa, '其他獎金': e => e.incentive, '免稅加班費': e => e.M, '勞保費': e => e.N, '健保費': e => e.O, '請假扣款(應稅)': e => e.K, '勞健保補扣': e => e.retro };
   const items104 = Object.entries(col104).filter(([, f]) => sheets.some(sh => sh.rows.some(e => f(e) !== 0))).map(([k]) => k);
+  notes.push('專業加給目前暫放在「職務津貼」欄。人資的「上傳前試算」檔是把專業加給拆在證照、社工、居督、護理師、A個管、組長管理、業務負責人、專案、開車各專業加給欄位（規則 A-11 有衝突，待人資確認）；要拆的話請照上傳前試算檔的橙色區貼。');
   return { sheets, newcomers, months, notes, items104, cycle: d104.cycle, problems: [...d104.problems, ...ins.problems, ...payroll.problems] };
 }
 
@@ -294,8 +297,11 @@ function buildOutputs(res) {
     sheets.push({ name: s.name, rows, widths: PAYROLL_COLS.map((c, i) => i === 28 ? 50 : 12) });
   });
   const p104 = [['員工編號', '員工姓名', '部門（原始計薪檔）', '基本薪資', '職務津貼（＝專業加給）', '訪案津貼', 'AA獎金', '其他獎金', '免稅加班費', '勞保費', '健保費', '請假扣款(應稅)', '勞健保補扣（追溯）', '應發總額', '應減總額', '實發金額（104 算法）', '實領（原始計薪檔算法）', '兼職二代健保＋其他（104 沒有欄位）', '勞退自提（人資說放在「勞健保補扣」欄；是否從實領扣待用範例核對）']];
+  const body104 = [];
   res.sheets.forEach(s => s.rows.forEach(e => { const add = e.base + e.prof + e.visit + e.aa + e.incentive + e.M, sub = e.N + e.O + e.K + e.retro;
-    p104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other, e.AD]); }));
+    body104.push([e.id, e.name, e.dept, e.base, e.prof, e.visit, e.aa, e.incentive, e.M, e.N, e.O, e.K, e.retro, add, sub, add - sub, e.R, e.suppl + e.other, e.AD]); }));
+  body104.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));                                  // 員工編號 A 到 Z 排序：和 104 下載的「員工發薪紀錄匯入格式」同順序，貼上時才不會錯位
+  p104.push(...body104);
   const chk = [['核對與提醒'], ['出勤期間', res.cycle ? res.cycle.from + '～' + res.cycle.to : '（104 檔案裡沒有寫）'], ['勞健保計費年月', res.months.join('、') || '（沒有讀到）'], ...res.notes.map(n => [n]), ['104 建立當月發薪資料時要勾選的薪資科目（這個月有金額的）', res.items104.join('、') || '（沒有）'], []];
   res.sheets.forEach(s => s.rows.filter(e => e.flags.length).forEach(e => chk.push([s.name, e.id, e.name, e.flags.join('；')])));
   if (res.newcomers.length) { chk.push([], ['檢查有無新人未計薪到：104 有紀錄、但不在原始計薪檔的人']); res.newcomers.forEach(n => chk.push([n.id, n.name])); }

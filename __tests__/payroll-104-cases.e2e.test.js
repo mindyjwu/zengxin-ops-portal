@@ -40,6 +40,22 @@ test.describe('Design-document test cases (fictional ids and amounts; only confi
   test('C7 national-holiday (國定假日) work is not calculated either', async ({ page }) => {
     const r = await run(page, { ots: [ot('國定假日', 8)] }); expect(r.M).toBe(0); expect(r.flags.join('；')).toContain('國定假日');
   });
+  test('two units round the leave deduction differently in HR’s own Excel: the helper uses one way and flags a difference instead of choosing silently', async ({ page }) => {
+    // 全薪 31,234：日薪 1,041.13。事假 4 小時＝0.5 日。日薪先捨去再乘：1,041 × 0.5 = 520.5 → 521；每類先乘再捨去：floor(520.57) = 520
+    const r = await run(page, { emp: { base: 31234, prof: 0 }, leaves: [{ id: 'T001', name: '虛構甲', type: '事假', hours: 4 }] });
+    expect(r.K).toBe(520.5);
+    expect(r.flags.join('；')).toContain('請假扣薪的進位方式'); expect(r.flags.join('；')).toContain('差 1 元');
+    // 整數日、整數日薪的人兩種算法一樣：不提醒
+    const same = await run(page, { leaves: [{ id: 'T001', name: '虛構甲', type: '事假', hours: 8 }] });
+    expect(same.K).toBe(1200); expect(same.flags.join('；')).not.toContain('進位方式');
+  });
+  test('the 104 paste sheet is sorted by employee number A to Z, like the file 104 gives out', async ({ page }) => {
+    const ids = await page.evaluate(() => { const mk = id => ({ dept: 'd', id, attr: '', name: '虛構' + id, base: 30000, visit: 0, prof: 0, aa: 0, incentive: 0, labor0: 0, health0: 0, suppl: 0, other: 0, pension0: 0, note: '' });
+      const res = computeAll({ leaves: [], ots: [], punchIds: new Set(), cycle: null, problems: [] }, { labor: [], health: [], pension: [], months: new Set(), problems: [] },
+        { sheets: [{ name: 'A', title: '', month: '115年11月', emps: [mk('T010'), mk('T002'), mk('T001')] }, { name: 'B', title: '', month: '115年11月', emps: [mk('T005')] }], problems: [] });
+      return buildOutputs(res).find(x => x.name === '104 貼上用').rows.slice(1).map(r => r[0]); });
+    expect(ids).toEqual(['T001', 'T002', 'T005', 'T010']);                                           // 跨機構分頁也依員編排序
+  });
   test('C9 (tool side) voluntary pension is reported but does not change the net pay, and the supplementary-premium field is only what HR typed', async ({ page }) => {
     const a = await run(page, {}), b = await run(page, { emp: { pension0: 2160 } });
     expect(b.R).toBe(a.R); expect(b.AE).toBe(b.L - 2160);
