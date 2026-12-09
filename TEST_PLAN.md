@@ -364,6 +364,8 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 - [ ] 登入失敗限流（12/9，`__tests__/server-login-limit.test.js`）: failures are counted in the database and shared by two app instances; only failures count (40 successful logins from one IP are all accepted); each source IP has its own count and a spoofed X-Forwarded-For entry does not dodge it; at the limit the answer is 429 with Retry-After and exactly one `login_rate_limited` audit entry; a blocked IP is refused even with a correct login; if the limiter cannot reach the database the login is refused (503); on real PostgreSQL with a connection pool 60 simultaneous failures are all counted. **Manual, after the first real deploy:** with the office network, sign in five staff at the same time and confirm none is refused.
 
+- [ ] 告警腳本（12/9，`__tests__/gcp-monitoring.test.js`）: three policies with the right filters, thresholds and channels; the uptime policy watches the check id that was just created; DRY_RUN never calls gcloud or curl; fewer than two recipients, a bad email or a non-https URL is refused; a second run creates nothing twice (channels and check reused, policies updated); if the check id can never be found the script stops without creating a policy; a failing API call stops the script. **Manual, in the test project:** make each alert fire once on purpose and confirm both recipients get the email and the recovery notice (`GCP_CHECKLIST.md` G).
+
 ## Test Results Template
 
 **Tester Name:** _______________
