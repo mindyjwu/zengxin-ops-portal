@@ -46,3 +46,5 @@ input.wide{width:260px;max-width:100%}
 /* 簽核申請單（簽核路徑與層級） */
 .bizsteps{list-style:none;margin:6px 0 12px;padding:0}.bizsteps li{display:flex;gap:8px;align-items:baseline;padding:4px 0}.bizsteps .mk{display:inline-block;min-width:1.4em;text-align:center}
 .bizsteps li.cur{font-weight:600}.bizsteps li.vac{color:var(--muted,#777)}.bizsteps .who{color:var(--muted,#777);font-weight:400}.blkchain{margin:2px 0 8px}
+/* 病假診所收據 */
+#receiptList{margin:8px 0;padding-left:20px}#receiptList li{margin:4px 0}#receiptList button{margin-left:8px}

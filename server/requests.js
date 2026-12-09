@@ -13,6 +13,16 @@ const OPEN = ['pending', 'countersign'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const noPrefix = { leave: 'L', overtime: 'OT', punch_fix: 'F' };
 const display = r => noPrefix[r.kind] + r.id;
+/** 要收據的假別（病假）的收據狀態：沒附檔＝待補（可以事後補送，所以不擋簽核）；附了＝已提供。pendingDays＝送出後過了幾天還沒補（台北日期）。其他單回 null。
+ *  補送期限與逾期怎麼處理，同事還沒回覆，所以這裡不判斷逾期，只列出來給人資看。 */
+async function receiptInfo(q, row) {
+  if (row.kind !== 'leave') return null;
+  const t = (await q('SELECT t.receipt_required AS r FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0];
+  if (!t || !t.r) return null;
+  const n = +(await q("SELECT count(*)::int AS n FROM attachments WHERE owner_kind='request' AND owner_id=$1 AND deleted_at IS NULL", [String(row.id)])).rows[0].n;
+  const days = Math.max(0, Math.round((new Date(taipei(new Date()).date) - new Date(taipei(new Date(row.filed_at)).date)) / 86400000));
+  return { required: true, status: n ? 'provided' : 'pending', count: n, pendingDays: n ? 0 : days };
+}
 const keepUntil = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 5, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);
 
 /** 這個人現在可不可以處理這張單（依狀態決定是主管關還是人資關） */
@@ -33,7 +43,7 @@ function requestsRouter({ db, audit }) {
     const d = row.kind === 'leave' ? (await q('SELECT l.leave_type, t.name AS leave_type_name, l.start_at, l.end_at, l.hours FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0]
       : row.kind === 'overtime' ? (await q('SELECT work_date, start_time, end_time, hours, comp FROM overtime_requests WHERE request_id=$1', [row.id])).rows[0]
         : (await q('SELECT fix_date, punch_kind, fix_time FROM punch_fix_requests WHERE request_id=$1', [row.id])).rows[0];
-    return { no: display(row), id: +row.id, kind: row.kind, empId: row.emp_id, empName: row.emp_name, status: row.status, reason: row.reason, filedAt: row.filed_at, ...d };
+    return { no: display(row), id: +row.id, kind: row.kind, empId: row.emp_id, empName: row.emp_name, status: row.status, reason: row.reason, filedAt: row.filed_at, ...d, receipt: await receiptInfo(q, row) };
   };
 
   const submit = async (req, res, kind, body, validate, insertDetail) => {
@@ -48,7 +58,7 @@ function requestsRouter({ db, audit }) {
         return ins.rows[0].id;
       });
       await audit(req, 'request_submit', noPrefix[kind] + id, { kind });
-      res.status(201).json({ id: +id, no: noPrefix[kind] + id, status: 'pending' });
+      res.status(201).json({ id: +id, no: noPrefix[kind] + id, status: 'pending', receipt: await receiptInfo(db.query, { id, kind, filed_at: new Date() }) });
     } catch (e) {
       if (/overlaps/.test(e.message)) return fail(res, 409, 'leave_overlaps');
       throw e;
@@ -73,9 +83,9 @@ function requestsRouter({ db, audit }) {
 
   r.get('/leave/balance', async (req, res) => {
     const me = (await db.query('SELECT id, hired_at FROM employees WHERE id=$1', [req.user.id])).rows[0], now = new Date();
-    const types = (await db.query('SELECT code, name, pay_ratio FROM leave_types WHERE active AND NOT designated_only ORDER BY code')).rows;
+    const types = (await db.query('SELECT code, name, pay_ratio, receipt_required FROM leave_types WHERE active AND NOT designated_only ORDER BY code')).rows;
     const out = [];
-    for (const t of types) { const b = await leaveBalance(db.query, me, t.code, now); out.push({ code: t.code, name: t.name, payRatio: +t.pay_ratio, ...b }); }
+    for (const t of types) { const b = await leaveBalance(db.query, me, t.code, now); out.push({ code: t.code, name: t.name, payRatio: +t.pay_ratio, receiptRequired: !!t.receipt_required, ...b }); }
     res.json(out);
   });
 
@@ -111,6 +121,15 @@ function requestsRouter({ db, audit }) {
     const rows = (await db.query(`SELECT r.id FROM requests r WHERE r.status IN ('pending','countersign') ORDER BY r.id LIMIT 500`)).rows;
     const out = [];
     for (const x of rows) { const row = await load(db.query, x.id); if (canAct(req.user, row)) out.push(await detail(db.query, row)); }
+    res.json(out);
+  });
+  /* 待補收據清單（人資與管理階層）：要收據、還沒附檔、而且還有效（沒被駁回、抽單、銷假）的請假單，等最久的排前面 */
+  r.get('/requests/receipts-pending', async (req, res) => {
+    if (!(can(req.user.role, 'finalize') || (can(req.user.role, 'mgmt') && can(req.user.role, 'exportAll')))) { await audit(req, 'denied', '/api/requests/receipts-pending', { need: 'finalize' }); return fail(res, 403, 'forbidden'); }
+    const rows = (await db.query(`SELECT r.id FROM requests r JOIN leave_requests l ON l.request_id=r.id JOIN leave_types t ON t.code=l.leave_type
+      WHERE r.kind='leave' AND t.receipt_required AND r.status IN ('pending','countersign','approved')
+        AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.owner_kind='request' AND a.owner_id=r.id::text AND a.deleted_at IS NULL) ORDER BY r.id LIMIT 300`)).rows;
+    const out = []; for (const x of rows) out.push(await detail(db.query, await load(db.query, x.id)));
     res.json(out);
   });
   r.get('/requests/:id', async (req, res) => {

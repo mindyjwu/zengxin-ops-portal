@@ -32,6 +32,8 @@ const MAGIC = {
 const KIND_OF = { pdf: 'pdf', png: 'png', jpg: 'jpg', jpeg: 'jpg', heic: 'heic', heif: 'heic', webp: 'webp', gif: 'gif', tif: 'tiff', tiff: 'tiff', bmp: 'bmp',
   docx: 'zip', xlsx: 'zip', pptx: 'zip', doc: 'ole', xls: 'ole', ppt: 'ole', csv: 'text', txt: 'text' };
 const OWNER_KINDS = ['request', 'biz_request', 'insurance_notice'];
+/* 診所收據只收 PDF 或照片（12/9 會議：「PDF 或照片格式即可」） */
+const RECEIPT_EXT = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'heif', 'webp'];
 const MAX_PER_OWNER = 5;
 
 /** 使用者給的檔名只用來顯示：去掉路徑、控制字元，最多 120 字；沒有副檔名就不收 */
@@ -46,11 +48,12 @@ function cleanName(raw) {
 const dateStr = v => v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
 const keepFor = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 5, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);   // 預設保存五年（同打卡與申請單）
 
-async function saveAttachment({ db, storage, ownerKind, ownerId, user, rawName, buffer, keepUntil, maxBytes = 10 * 1024 * 1024 }) {
+async function saveAttachment({ db, storage, ownerKind, ownerId, user, rawName, buffer, keepUntil, maxBytes = 10 * 1024 * 1024, onlyExt }) {
   if (!storage) return { code: 503, error: 'storage_not_configured' };
   if (!OWNER_KINDS.includes(ownerKind)) throw new Error('unknown owner_kind');
   const { name, ext } = cleanName(rawName);
   if (!name || !TYPES[ext]) return { code: 415, error: 'file_type_not_allowed', allowed: Object.keys(TYPES) };
+  if (onlyExt && !onlyExt.includes(ext)) return { code: 415, error: 'receipt_must_be_pdf_or_photo', allowed: onlyExt };
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) return { code: 400, error: 'empty_file' };
   if (buffer.length > maxBytes) return { code: 413, error: 'file_too_large', maxBytes };
   if (!MAGIC[KIND_OF[ext]](buffer)) return { code: 415, error: 'content_does_not_match_extension' };
@@ -94,6 +97,9 @@ function requestAttachmentsRouter({ db, audit, storage, maxBytes, canSee, OPEN }
   const fail = (res, out) => res.status(out.code || 500).json({ error: out.error, ...(out.allowed ? { allowed: out.allowed } : {}), ...(out.maxBytes ? { maxBytes: out.maxBytes } : {}), ...(out.max ? { max: out.max } : {}) });
   const load = async id => (await db.query('SELECT r.*, e.manager_id FROM requests r JOIN employees e ON e.id=r.emp_id WHERE r.id=$1', [id])).rows[0];
   const syncKey = async id => db.query(`UPDATE requests SET attachment_key = (SELECT storage_key FROM attachments WHERE owner_kind='request' AND owner_id=$1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1) WHERE id=$2`, [String(id), id]);
+  /* 要收據的假別（病假）：核准後也可以補送（就醫當天常常還拿不到收據）；其他單維持「簽核中才能動附件」 */
+  const needsReceipt = async row => row.kind === 'leave' && (await db.query('SELECT t.receipt_required AS r FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0]?.r === true;
+  const canUpload = (row, receipt) => OPEN.includes(row.status) || (receipt && row.status === 'approved');
   const target = row => ({ leave: 'L', overtime: 'OT', punch_fix: 'F' }[row.kind]) + row.id;   // 與申請單編號同樣的寫法（L12、OT3、F7）
 
   r.get('/', h(async (req, res) => {
@@ -106,8 +112,9 @@ function requestAttachmentsRouter({ db, audit, storage, maxBytes, canSee, OPEN }
     const row = await load(+req.params.id || 0);
     if (!row) return res.status(404).json({ error: 'not_found' });
     if (row.emp_id !== req.user.id) { await audit(req, 'denied', '/api/requests/' + row.id + '/attachments', { why: 'not_applicant' }); return res.status(403).json({ error: 'forbidden' }); }
-    if (!OPEN.includes(row.status)) return res.status(409).json({ error: 'not_open' });
-    const out = await saveAttachment({ db, storage, ownerKind: 'request', ownerId: row.id, user: req.user, rawName: req.headers['x-filename'], buffer: req.body, keepUntil: dateStr(row.keep_until), maxBytes });
+    const receipt = await needsReceipt(row);
+    if (!canUpload(row, receipt)) return res.status(409).json({ error: 'not_open' });
+    const out = await saveAttachment({ db, storage, ownerKind: 'request', ownerId: row.id, user: req.user, rawName: req.headers['x-filename'], buffer: req.body, keepUntil: dateStr(row.keep_until), maxBytes, onlyExt: receipt ? RECEIPT_EXT : undefined });
     if (out.error) return fail(res, out);
     await syncKey(row.id);
     await audit(req, 'attachment_upload', target(row), { file: out.filename, size: out.size, sha256: out.sha256 });
@@ -129,7 +136,7 @@ function requestAttachmentsRouter({ db, audit, storage, maxBytes, canSee, OPEN }
     const row = await load(+req.params.id || 0);
     if (!row) return res.status(404).json({ error: 'not_found' });
     if (row.emp_id !== req.user.id) { await audit(req, 'denied', '/api/requests/' + row.id + '/attachments', { why: 'not_applicant' }); return res.status(403).json({ error: 'forbidden' }); }
-    if (!OPEN.includes(row.status)) return res.status(409).json({ error: 'not_open' });
+    if (!OPEN.includes(row.status)) return res.status(409).json({ error: 'not_open' });   // 核准後只能補送、不能刪：已核准的假單，收據不能被抽掉（多傳一份即可，舊的只是標記刪除、稽核紀錄都在）
     const out = await deleteAttachment({ db, user: req.user, ownerKind: 'request', ownerId: row.id, id: +req.params.aid || 0 });
     if (out.error) return fail(res, out);
     await syncKey(row.id);
@@ -139,4 +146,4 @@ function requestAttachmentsRouter({ db, audit, storage, maxBytes, canSee, OPEN }
   return r;
 }
 
-module.exports = { saveAttachment, readAttachment, deleteAttachment, listAttachments, requestAttachmentsRouter, TYPES, cleanName, MAX_PER_OWNER };
+module.exports = { RECEIPT_EXT, saveAttachment, readAttachment, deleteAttachment, listAttachments, requestAttachmentsRouter, TYPES, cleanName, MAX_PER_OWNER };
