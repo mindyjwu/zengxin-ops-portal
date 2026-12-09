@@ -78,10 +78,10 @@ describe('login', () => {
     const prod = mkApp({ production: true, devLogin: true, sessionSecret: SECRET });
     expect((await request(prod).post('/auth/dev-login').send({ email: 'a@example.test' })).status).toBe(404);
   });
-  test('login attempts are rate limited', async () => {
-    const app = mkApp({}, async () => { throw new Error('nope'); });
-    let last; for (let i = 0; i < 12; i++) last = await request(app).post('/auth/google').send({ idToken: 'x' });
-    expect(last.status).toBe(429);
+  test('failed login attempts are rate limited (details in server-login-limit.test.js)', async () => {
+    const app = mkApp({ loginFailMax: 5 }, async () => { throw new Error('nope'); }), from = '198.51.100.77';   // 自己的來源 IP，不影響其他測試
+    const statuses = []; for (let i = 0; i < 7; i++) statuses.push((await request(app).post('/auth/google').set('X-Forwarded-For', from).send({ idToken: 'x' })).status);
+    expect(statuses).toEqual([401, 401, 401, 401, 401, 429, 429]);
   });
   test('a cross-site request with a foreign Origin is refused', async () => {
     const app = mkApp({ allowedOrigins: ['https://portal.example.test'] });
