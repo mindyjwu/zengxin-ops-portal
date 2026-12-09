@@ -1,0 +1,159 @@
+{
+ "_about": "組織圖 V3（115 年 10 月版，需求端 10/20 提供）的簽核層級。取自展示站 ltc-portal.html 的 APPROVAL_V3、V3_ROLE、V3_GLOBAL、TITLES；測試檢查兩邊一致。只放職位，不放圖上的人名。金額門檻與各表單簽到哪一層仍待需求端確認。",
+ "chains": [
+  {
+   "zh": "居家服務",
+   "en": "Home care",
+   "chain": [
+    "居服員",
+    "居家服務督導",
+    "居服主管（業務負責人）",
+    "管理者",
+    "老闆"
+   ]
+  },
+  {
+   "zh": "日照服務",
+   "en": "Day care",
+   "chain": [
+    "照服員、司機",
+    "日照社工",
+    "日照主管（業務負責人）",
+    "管理者",
+    "老闆"
+   ]
+  },
+  {
+   "zh": "社區整合型服務中心",
+   "en": "Community integrated center",
+   "chain": [
+    "A個管",
+    "A個管主管",
+    "管理者",
+    "老闆"
+   ]
+  },
+  {
+   "zh": "人資與教育訓練",
+   "en": "HR and training",
+   "chain": [
+    "教育訓練專員",
+    "HR（人資主管）",
+    "管理者",
+    "老闆"
+   ]
+  },
+  {
+   "zh": "會計",
+   "en": "Accounting",
+   "chain": [
+    "會計",
+    "管理者",
+    "老闆"
+   ]
+  }
+ ],
+ "roles": {
+  "居服員": [
+   "hca"
+  ],
+  "照服員、司機": [
+   "ca",
+   "drv"
+  ],
+  "A個管": [
+   "cm"
+  ],
+  "教育訓練專員": [
+   "trn"
+  ],
+  "會計": [
+   "acc"
+  ],
+  "居家服務督導": [
+   "sup"
+  ],
+  "日照社工": [
+   "sw"
+  ],
+  "A個管主管": [],
+  "居服主管（業務負責人）": [],
+  "日照主管（業務負責人）": [
+   "dir"
+  ],
+  "HR（人資主管）": [
+   "hrd"
+  ],
+  "管理者": [
+   "mgr"
+  ],
+  "老闆": [
+   "boss"
+  ]
+ },
+ "global": [
+  "教育訓練專員",
+  "會計",
+  "HR（人資主管）",
+  "管理者",
+  "老闆"
+ ],
+ "titles": {
+  "boss": {
+   "zh": "老闆",
+   "en": "Owner"
+  },
+  "mgr": {
+   "zh": "管理者",
+   "en": "Manager"
+  },
+  "hrd": {
+   "zh": "人資",
+   "en": "HR"
+  },
+  "trn": {
+   "zh": "教育訓練專員",
+   "en": "Training officer"
+  },
+  "acc": {
+   "zh": "會計",
+   "en": "Accountant"
+  },
+  "it": {
+   "zh": "系統管理員",
+   "en": "System administrator"
+  },
+  "dir": {
+   "zh": "日照主管",
+   "en": "Day care supervisor"
+  },
+  "sup": {
+   "zh": "居家服務督導",
+   "en": "Home care supervisor"
+  },
+  "cm": {
+   "zh": "個案管理員",
+   "en": "Case manager"
+  },
+  "sw": {
+   "zh": "社工",
+   "en": "Social worker"
+  },
+  "rn": {
+   "zh": "護理師",
+   "en": "Nurse"
+  },
+  "ca": {
+   "zh": "照服員",
+   "en": "Care attendant"
+  },
+  "drv": {
+   "zh": "司機",
+   "en": "Driver"
+  },
+  "hca": {
+   "zh": "居服員",
+   "en": "Home care worker"
+  }
+ }
+}
