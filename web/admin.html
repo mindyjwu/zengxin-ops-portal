@@ -17,6 +17,8 @@
         <div><label for="aEmail">公司 Google 帳號（email）</label><input id="aEmail" type="email" required></div>
         <div><label for="aUnit">單位（公司或機構）</label><select id="aUnit" required></select></div>
         <div><label for="aHired">到職日</label><input id="aHired" type="date"></div>
+        <div><label for="aTitle">職稱（決定簽核申請單的路徑）</label><select id="aTitle"></select></div>
+        <div><label for="aMgr">直屬主管員編（可空白）</label><input id="aMgr" maxlength="7"></div>
         <div id="aRoleWrap"><label for="aRole">角色</label><select id="aRole"></select></div>
       </div>
       <button type="submit">新增（員編自動產生）</button>
@@ -25,15 +27,15 @@
   </section>
   <section id="importBox" class="card hidden">
     <h2>批次匯入（CSV）</h2>
-    <p class="muted">欄位：員編（可空白）、姓名、email、單位代號、角色（可空白）、到職日、舊員編。先預覽，沒有錯誤再確認匯入。檔案只傳到你們自己的伺服器。</p>
+    <p class="muted">欄位：員編（可空白）、姓名、email、單位代號、角色（可空白）、到職日、舊員編、職稱（可填代號或中文名稱，可空白）。先預覽，沒有錯誤再確認匯入。檔案只傳到你們自己的伺服器。</p>
     <input id="csvFile" type="file" accept=".csv,text/csv" aria-label="選擇 CSV 檔案">
     <div class="mt8"><button id="previewBtn" class="ghost" disabled>預覽</button> <button id="commitBtn" disabled>確認匯入</button></div>
     <div id="importMsg" class="msg hidden" role="status"></div>
-    <div class="tablewrap"><table id="previewTbl" class="hidden"><thead><tr><th>列</th><th>動作</th><th>員編</th><th>姓名</th><th>email</th><th>單位</th><th>角色</th><th>問題</th></tr></thead><tbody></tbody></table></div>
+    <div class="tablewrap"><table id="previewTbl" class="hidden"><thead><tr><th>列</th><th>動作</th><th>員編</th><th>姓名</th><th>email</th><th>單位</th><th>角色</th><th>職稱</th><th>問題</th></tr></thead><tbody></tbody></table></div>
   </section>
   <section id="listBox" class="card hidden">
     <h2>員工名單 <span id="count" class="chip"></span></h2>
-    <div class="tablewrap"><table><thead><tr><th>員編</th><th>姓名</th><th>email</th><th>單位</th><th>角色</th><th>狀態</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>員編</th><th>姓名</th><th>email</th><th>單位</th><th>角色</th><th>職稱</th><th>直屬主管</th><th>狀態</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
   </section>
 </main>
 <script src="/admin.js"></script>

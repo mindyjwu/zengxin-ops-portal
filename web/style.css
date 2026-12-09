@@ -43,3 +43,6 @@ input.sm{width:92px}
   .slip{border:none;border-radius:0;margin:0;padding:0;max-width:none;page-break-after:always;break-after:page}.slip:last-child{page-break-after:auto;break-after:auto}
 }
 input.wide{width:260px;max-width:100%}
+/* 簽核申請單（簽核路徑與層級） */
+.bizsteps{list-style:none;margin:6px 0 12px;padding:0}.bizsteps li{display:flex;gap:8px;align-items:baseline;padding:4px 0}.bizsteps .mk{display:inline-block;min-width:1.4em;text-align:center}
+.bizsteps li.cur{font-weight:600}.bizsteps li.vac{color:var(--muted,#777)}.bizsteps .who{color:var(--muted,#777);font-weight:400}.blkchain{margin:2px 0 8px}

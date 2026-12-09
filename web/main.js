@@ -38,11 +38,11 @@
   let inboxCount = 0;
   const nav = document.getElementById('nav');
   async function drawNav(current) {
-    inboxCount = (await api('/api/requests/inbox')).data?.length || 0;
+    inboxCount = (await api('/api/requests/inbox')).data?.length || 0; const bizCount = (await api('/api/biz/requests/inbox')).data?.length || 0;   // 兩個徽章各算各的：待我簽核（請假等）、簽核申請單
     nav.textContent = '';
     const link = (text, href, extra) => h('a', { href, 'aria-current': current === href ? 'page' : false }, text, extra);
     nav.append(link('首頁', '#/home'), link('申請', '#/apply/leave'), link('我的申請', '#/mine'),
-      link('待我簽核', '#/inbox', inboxCount ? h('span', { class: 'badge', 'aria-label': inboxCount + ' 件待簽' }, inboxCount) : null));
+      link('待我簽核', '#/inbox', inboxCount ? h('span', { class: 'badge', 'aria-label': inboxCount + ' 件待簽' }, inboxCount) : null), link('簽核申請單', '#/biz', bizCount ? h('span', { class: 'badge', 'aria-label': bizCount + ' 件待簽' }, bizCount) : null));
     if (me.canSvcView) nav.append(link('仁寶', '#/svc'));
     if (me.canPayView) nav.append(link('時薪制', '#/pay'), link('拆帳制', '#/split'), link('月薪資料', '#/salary'));
     if ((me.modules || []).includes('pay') && ((await api('/api/payslips/mine')).data || []).length) nav.append(link('我的薪資單', '#/payslips'));
@@ -172,14 +172,15 @@
   }
   async function routeOnce() {
     const hash = location.hash || '#/home', [, name, arg] = hash.split('/');
-    view.textContent = ''; await drawNav(name === 'apply' ? '#/apply/leave' : name === 'svc' ? '#/svc' : name === 'pay' ? '#/pay' : name === 'split' ? '#/split' : name === 'salary' ? '#/salary' : '#/' + name);
+    view.textContent = ''; await drawNav(name === 'apply' ? '#/apply/leave' : name === 'svc' ? '#/svc' : name === 'pay' ? '#/pay' : name === 'split' ? '#/split' : name === 'salary' ? '#/salary' : name === 'biz' ? '#/biz' : '#/' + name);
     if (name === 'apply') await apply(arg || 'leave'); else if (name === 'mine') await mine(); else if (name === 'inbox') await inbox();
     else if (name === 'request') await detail(+arg); else if (name === 'audit') await audit();
     else if (name === 'svc') await ZXViews.svc({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);
     else if (name === 'payslips') await payslips();
     else if (name === 'salary') await ZXViews.salary({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);
     else if (name === 'split') await ZXViews.split({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);
-    else if (name === 'pay') await ZXViews.pay({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg); else await home();
+    else if (name === 'pay') await ZXViews.pay({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);
+    else if (name === 'biz') await ZXViews.biz({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg); else await home();
   }
   window.addEventListener('hashchange', route);
   route();
