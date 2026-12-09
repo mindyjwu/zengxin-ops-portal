@@ -54,7 +54,9 @@ Settings > Secrets and variables > Actions > **Variables**：
 - [ ] **還原演練一次**（`RUNBOOK.md`「還原演練」），確認備份真的還原得回來。
 
 ## G. 上線後一週內
-- [ ] 監控：Cloud Monitoring 建 3 個告警——① 運作時間檢查 `/readyz`（每分鐘，連續 2 次失敗通知）；② Cloud Run 5xx 錯誤率；③ Cloud SQL 磁碟使用率超過 80%。通知寄給維護者與一位備援。
+- [ ] 監控：先 `DRY_RUN=1 scripts/gcp/monitoring.sh` 預覽，再執行（需要 `PORTAL_URL`、`ALERT_EMAILS` 至少 2 個人：維護者與備援）。建 3 個告警——① 運作時間檢查 `/readyz`；② Cloud Run 5xx 比例；③ Cloud SQL 磁碟使用率超過 80%。**先在 `zengxin-test` 演練一次。**
+- [ ] **測試告警（一定要做）：** 從沒收過告警，就不知道它會不會響。① 到主控台把運作時間檢查的路徑暫時改成 `/nope`（回 404），2–3 分鐘內兩位收件人都要收到信；改回 `/readyz`，確認恢復通知。② 在測試專案暫時把 `ERROR_RATIO` 設成很小再重跑腳本，打幾個會出錯的請求，確認 5xx 警示會響，再改回。③ 確認信裡的「先做什麼」說明讀得懂、指向手冊。
+- [ ] 腳本的 API 呼叫（通知管道、運作時間檢查、警示）第一次真的執行時要看輸出；它們依照 Google 文件的格式寫，沒有在真實專案測過。
 - [ ] 確認每週備份真的出現在 `gs://專案-zengxin-backups/portal-weekly.sql.gz`。
 - [ ] 個資告知同意書、資料保存與刪除政策（見使用指南的待確認清單）。
 - [ ] 排定：每月一次檢查（`RUNBOOK.md`）、每季一次還原演練。

@@ -63,4 +63,9 @@ gcloud sql instances delete zengxin-pg-drill
 - [ ] 清單上有沒有該停用沒停用的帳號（離職、留職停薪）。
 
 ## 7. 監控建議（上線後一週內建好）
-Cloud Monitoring：①運作時間檢查：`https://網址/readyz`，每分鐘，連續 2 次失敗就通知；②警示：Cloud Run「5xx 錯誤率」大於 1% 連續 5 分鐘；③警示：Cloud SQL「磁碟使用率」大於 80%。通知管道至少兩個人。
+用腳本建，不要手動點（才能重複、也能審查）：`DRY_RUN=1 scripts/gcp/monitoring.sh` 先看，再去掉 `DRY_RUN` 執行。需要 `PROJECT_ID`、`PORTAL_URL`、`ALERT_EMAILS`（至少 2 個人，逗號分隔）。可以重複執行：已存在的通知管道與運作時間檢查會略過，警示會依目前設定更新。
+- ① **運作時間檢查** `zengxin-uptime-readyz`：每分鐘打 `https://網址/readyz`，要回 200 且內容含 `"ok":true`、憑證有效。警示：至少 2 個地點同時失敗、持續 2 分鐘。
+- ② **5xx 比例** `zengxin-cloudrun-5xx`：5xx 佔 Cloud Run 全部請求超過 1%（`ERROR_RATIO` 可調），持續 5 分鐘。**注意：** 夜間幾乎沒人用時，一兩個錯誤就可能超過比例，收到告警先確認是不是只有零星幾筆。
+- ③ **資料庫磁碟** `zengxin-cloudsql-disk`：使用率超過 80%（`DISK_THRESHOLD` 可調），持續 5 分鐘。
+- 每條警示的說明文字都寫了「先做什麼」並指向這份手冊。
+- **還沒涵蓋：** 每週備份匯出失敗、備份太久沒更新、登入被限流（`login_rate_limited` 在稽核紀錄，不在 Cloud Monitoring）、帳單異常（預算提醒在 `setup.sh`）。這些靠第 6 節的每月檢查。
