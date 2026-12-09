@@ -2282,10 +2282,10 @@ test.describe('Mobile app (PWA) — mobile.html', () => {
     await page.click('#otForm .btn');
     await expect(page.locator('.toast')).toContainText('加班單已送出');
     await expect(page.locator('#view')).toContainText('個案家屬臨時需要協助');
-    await expect(page.locator('#view')).toContainText('2.0 小時');
+    await expect(page.locator('#view')).toContainText('2 小時 0 分');   // 加班時數用小時＋分鐘（12/9）
     await page.fill('#otFrom', '22:00'); await page.fill('#otTo', '01:00'); await page.fill('#otWhy', '夜間支援');
     await page.click('#otForm .btn');
-    await expect(page.locator('#view')).toContainText('3.0 小時');
+    await expect(page.locator('#view')).toContainText('3 小時 0 分');
     await expect(page.locator('.stat', { hasText: '待簽核申請' }).locator('.v')).toHaveText('2');
   });
 
