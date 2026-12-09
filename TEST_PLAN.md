@@ -366,6 +366,8 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 - [ ] 告警腳本（12/9，`__tests__/gcp-monitoring.test.js`）: three policies with the right filters, thresholds and channels; the uptime policy watches the check id that was just created; DRY_RUN never calls gcloud or curl; fewer than two recipients, a bad email or a non-https URL is refused; a second run creates nothing twice (channels and check reused, policies updated); if the check id can never be found the script stops without creating a policy; a failing API call stops the script. **Manual, in the test project:** make each alert fire once on purpose and confirm both recipients get the email and the recovery notice (`GCP_CHECKLIST.md` G).
 
+- [ ] 手機版工時顯示（12/9，`__tests__/mobile-hours.e2e.test.js`）: with a fake clock, punch in at 08:00 and look at 10:32 → the button says "已上班 2 小時 32 分", the finished day "工時 2 小時 32 分", the hours tab and the calendar day detail the same; 45 minutes reads "45 分", 60 reads "1 小時 0 分"; bad input is "0 分"; no worked-time figure uses a decimal hour. **Manual on a real phone:** punch in, wait a few minutes, check the "已上班" text and that it looks right on a small screen.
+
 ## Test Results Template
 
 **Tester Name:** _______________

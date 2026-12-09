@@ -156,7 +156,8 @@ const toMin = t => { const [h,m]=t.split(':').map(Number); return h*60+m; };
 const WD = ['日','一','二','三','四','五','六'];
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now = () => new Date();
-const fmtH = m => (Math.round(m/6)/10).toFixed(1);       // 分鐘 → 小時（一位小數）
+/* 工時一律用「小時＋分鐘」顯示（例：152 分鐘 → 2 小時 32 分），不用小數小時：2.5 小時看不出是 2 小時 30 分還是 32 分，而且四捨五入到 0.1 小時會少算分鐘（12/9 專案負責人要求；打卡本來就算到分鐘）。 */
+const fmtHM = m => { m=Math.max(0,Math.round(+m||0)); const h=Math.floor(m/60), r=m%60; return h?`${h} 小時 ${r} 分`:`${r} 分`; };
 const WORK_DAY_H = 8;
 /* 請假時數的顯示：天＋小時（1 天 = 8 小時），和營運入口一致，不用小數天。例：10 → 1天2小時、4 → 4小時、16 → 2天、10.5 → 1天2.5小時。計算仍以小時為準。 */
 function fmtDH(h){ h=+h||0; if(h<0) return '-'+fmtDH(-h); const t=Math.round(h*10), per=WORK_DAY_H*10, d=Math.floor(t/per), r=(t-d*per)/10; if(!d) return r+'小時'; if(!r) return d+'天'; return d+'天'+r+'小時'; }
@@ -271,9 +272,9 @@ function vPunch(){
   const done=g.reduce((a,x)=>a+(x.in&&x.out?Math.max(0,toMin(x.out)-toMin(x.in)):0),0), openSeg=g.length&&!g[g.length-1].out?g[g.length-1]:null;
   const cur=openSeg?Math.max(0,toMin(hm(n))-toMin(openSeg.in)):0, total=workedMin({segs:g,shift:rec.shift||S.shift,in:g[0]&&g[0].in,out:g.length&&g.every(x=>x.out)?g[g.length-1].out:undefined});
   const start=sh.segs[0][0], late=g[0]&&g[0].in&&start&&toMin(g[0].in)>toMin(start)+DEMO.lateGrace;
-  const btn = !act ? `<button class="punch" disabled>今日已完成<small>工時 ${fmtH(total)} 小時</small></button>`
+  const btn = !act ? `<button class="punch" disabled>今日已完成<small>工時 ${fmtHM(total)}</small></button>`
     : act.kind==='in' ? `<button class="punch" id="punchBtn" data-kind="in">上班打卡<small>${multi?`第 ${act.idx+1} 段・`:''}${sh.segs[act.idx][0]?sh.segs[act.idx][0]+' 開始':(sh.hours?sh.hours[act.idx]+' 小時':'')}</small></button>`
-    : `<button class="punch out" id="punchBtn" data-kind="out">下班打卡<small>${multi?`第 ${act.idx+1} 段・`:''}已上班 ${fmtH(cur)} 小時</small></button>`;
+    : `<button class="punch out" id="punchBtn" data-kind="out">下班打卡<small>${multi?`第 ${act.idx+1} 段・`:''}已上班 ${fmtHM(cur)}</small></button>`;
   const pend=pendingCount();
   const rows=sh.segs.map((sg,i)=>{ const x=g[i]||{};
     return `<div class="row"><div class="l">${multi?`第 ${i+1} 段 `:''}上班</div><div>${x.in?`${x.in} ${i===0&&start?(late?'<span class="chip warn">遲到</span>':'<span class="chip ok">準時</span>'):''} ${x.pending&&!x.out?'<span class="chip warn">待上傳</span>':''}`:'<span class="muted">尚未打卡</span>'}</div></div>
@@ -299,12 +300,12 @@ function vHours(){
   const lastDays=days.filter(d=>d<=t).reverse().slice(0,10);
   const list=lastDays.map(d=>{ const r=dayRec(d), st=statusOf(d); const wd=new Date(d+'T00:00:00').getDay();
     return `<div class="row"><div class="l"><b>${d.slice(5).replace('-','/')}（${WD[wd]}）</b><div class="muted">${r&&r.leave?r.leave:(r&&r.in?`${r.in} – ${r.out||'—'}`:(st==='off'?'休息日':'沒有打卡紀錄'))}</div></div>
-      <div style="text-align:right">${r&&r.in&&r.out?`${fmtH(workedMin(r))} 小時`:''} ${st!=='ok'&&st!=='future'?`<span class="chip ${st==='late'?'warn':st==='miss'?'crit':st==='leave'?'info':''}">${STATUS_TXT[st]}</span>`:''}</div></div>`; }).join('');
+      <div style="text-align:right">${r&&r.in&&r.out?fmtHM(workedMin(r)):''} ${st!=='ok'&&st!=='future'?`<span class="chip ${st==='late'?'warn':st==='miss'?'crit':st==='leave'?'info':''}">${STATUS_TXT[st]}</span>`:''}</div></div>`; }).join('');
   const reqs=(S.hoursView==='ot'?S.ot:S.fix).slice().reverse();
   return `
   <section class="card"><h2>本月工時</h2><div class="grid2">
     <div class="stat"><div class="k">出勤天數</div><div class="v">${wk}</div></div>
-    <div class="stat"><div class="k">總工時（小時）</div><div class="v">${fmtH(tot)}</div></div>
+    <div class="stat"><div class="k">總工時</div><div class="v">${fmtHM(tot)}</div></div>
     <div class="stat"><div class="k">已申請加班（小時）</div><div class="v">${otH.toFixed(1)}</div></div>
     <div class="stat"><div class="k">待簽核申請</div><div class="v">${[...S.ot,...S.fix].filter(x=>x.status==='待簽核').length}</div></div></div>
     <div class="muted" style="margin-top:8px">工時＝下班減上班；滿 5 小時扣 ${DEMO.lunchH} 小時午休。這是示範規則，待人資確認。</div></section>
@@ -413,7 +414,7 @@ function vCal(){
     <div class="row"><div class="l">狀態</div><div>${STATUS_TXT[selSt]||'尚無紀錄'}</div></div>
     <div class="row"><div class="l">上班</div><div>${sel&&sel.in?sel.in:'—'}</div></div>
     <div class="row"><div class="l">下班</div><div>${sel&&sel.out?sel.out:'—'}</div></div>
-    <div class="row"><div class="l">工時</div><div>${sel&&sel.in&&sel.out?fmtH(workedMin(sel))+' 小時':'—'}</div></div></section>`:'<div class="muted" style="text-align:center">點日期看當天打卡紀錄</div>'}`;
+    <div class="row"><div class="l">工時</div><div>${sel&&sel.in&&sel.out?fmtHM(workedMin(sel)):'—'}</div></div></section>`:'<div class="muted" style="text-align:center">點日期看當天打卡紀錄</div>'}`;
 }
 
 /* ---------- 互動 ---------- */
