@@ -160,7 +160,8 @@ const now = () => new Date();
 const fmtHM = m => { m=Math.max(0,Math.round(+m||0)); const h=Math.floor(m/60), r=m%60; return h?`${h} 小時 ${r} 分`:`${r} 分`; };
 const WORK_DAY_H = 8;
 /* 請假時數的顯示：天＋小時（1 天 = 8 小時），和營運入口一致，不用小數天。例：10 → 1天2小時、4 → 4小時、16 → 2天、10.5 → 1天2.5小時。計算仍以小時為準。 */
-function fmtDH(h){ h=+h||0; if(h<0) return '-'+fmtDH(-h); const t=Math.round(h*10), per=WORK_DAY_H*10, d=Math.floor(t/per), r=(t-d*per)/10; if(!d) return r+'小時'; if(!r) return d+'天'; return d+'天'+r+'小時'; }
+function fmtDH(h){ h=+h||0; if(h<0) return '-'+fmtDH(-h); const t=Math.round(h*60), per=WORK_DAY_H*60, d=Math.floor(t/per), r=t-d*per, hr=Math.floor(r/60), mn=r%60; const out=(d?d+'天':'')+(hr?hr+'小時':'')+(mn?mn+'分':''); return out||'0小時'; }   // 天＋小時＋分，不用小數（1 天 = 8 小時；12/9：2.5 小時 → 2小時30分）
+const otMin = o => Number.isFinite(o.mins) ? o.mins : Math.round((+o.hours||0)*60);   // 加班單存「分鐘」（以前存小數小時，讀到舊資料時換算）
 const OT_MONTH_CAP_H = 46;                                // 每月加班上限（和營運入口一致）
 const addDay = (s,n) => { const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return ymd(d); };
 const weekdaysIn = (from,to) => { const out=[]; for(let d=from; d<=to; d=addDay(d,1)){ const w=new Date(d+'T00:00:00').getDay(); if(w!==0&&w!==6) out.push(d); } return out; };
@@ -196,7 +197,7 @@ function teamSeeds(){
   const back=n=>addDay(ymd(now()),-n);
   return [
     {id:'T1',who:'王小明（示範）',kind:'leave',title:'病假',lines:[`${back(-1).slice(5).replace('-','/')}，${fmtDH(8)}`,'事由：感冒就醫'],filed:back(1),status:'待簽核'},
-    {id:'T2',who:'林小美（示範）',kind:'ot',title:'加班單',lines:[`${back(1).slice(5).replace('-','/')} 18:00–20:00，2.0 小時`,'事由：個案家屬臨時需要協助'],filed:back(1),status:'待簽核'},
+    {id:'T2',who:'林小美（示範）',kind:'ot',title:'加班單',lines:[`${back(1).slice(5).replace('-','/')} 18:00–20:00，${fmtHM(120)}`,'事由：個案家屬臨時需要協助'],filed:back(1),status:'待簽核'},
     {id:'T3',who:'陳小華（示範）',kind:'fix',title:'補刷卡',lines:[`${back(2).slice(5).replace('-','/')} 下班卡 17:05`,'事由：手機沒電'],filed:back(2),status:'待簽核'},
     {id:'T4',who:'張主任（示範）',kind:'biz',title:'報價單',lines:['對象：示範對象・日間照顧方案','金額：'+bizMoney(120000)],amount:120000,filed:back(5),status:'pending',steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i===0?'ok':'wait'}))},
     {id:'T5',who:'李小芬（示範）',kind:'biz',title:'出差申請',lines:['地點：台北市・外部教育訓練','金額：'+bizMoney(1500)],amount:1500,filed:back(1),status:'pending',steps:BIZ_CHAIN.map((r,i)=>({role:r,st:i<2?'ok':'wait'}))}   // 已簽到「管理者」這一關，不在主管的待簽核
@@ -296,7 +297,7 @@ function vPunch(){
 function vHours(){
   const days=monthDays(), t=ymd(now());
   let wk=0,tot=0; days.filter(d=>d<=t).forEach(d=>{ const r=dayRec(d); if(r&&r.in&&r.out){ wk++; tot+=workedMin(r); } });
-  const otH=S.ot.filter(o=>o.status!=='已撤回').reduce((a,o)=>a+o.hours,0);
+  const otM=S.ot.filter(o=>o.status!=='已撤回').reduce((a,o)=>a+otMin(o),0);
   const lastDays=days.filter(d=>d<=t).reverse().slice(0,10);
   const list=lastDays.map(d=>{ const r=dayRec(d), st=statusOf(d); const wd=new Date(d+'T00:00:00').getDay();
     return `<div class="row"><div class="l"><b>${d.slice(5).replace('-','/')}（${WD[wd]}）</b><div class="muted">${r&&r.leave?r.leave:(r&&r.in?`${r.in} – ${r.out||'—'}`:(st==='off'?'休息日':'沒有打卡紀錄'))}</div></div>
@@ -306,13 +307,13 @@ function vHours(){
   <section class="card"><h2>本月工時</h2><div class="grid2">
     <div class="stat"><div class="k">出勤天數</div><div class="v">${wk}</div></div>
     <div class="stat"><div class="k">總工時</div><div class="v">${fmtHM(tot)}</div></div>
-    <div class="stat"><div class="k">已申請加班（小時）</div><div class="v">${otH.toFixed(1)}</div></div>
+    <div class="stat"><div class="k">已申請加班</div><div class="v">${fmtHM(otM)}</div></div>
     <div class="stat"><div class="k">待簽核申請</div><div class="v">${[...S.ot,...S.fix].filter(x=>x.status==='待簽核').length}</div></div></div>
     <div class="muted" style="margin-top:8px">工時＝下班減上班；滿 5 小時扣 ${DEMO.lunchH} 小時午休。這是示範規則，待人資確認。</div></section>
   <section class="card"><h2>最近 10 天</h2>${list||'<div class="muted">本月還沒有紀錄</div>'}</section>
   <section class="card"><div class="seg" role="group" aria-label="申請類型"><button data-hv="ot" aria-pressed="${S.hoursView==='ot'}">加班單</button><button data-hv="fix" aria-pressed="${S.hoursView==='fix'}">補刷卡</button></div>
     ${S.hoursView==='ot'?formOT():formFix()}
-    ${reqs.length?`<h2 style="margin-top:18px">我的申請</h2>`+reqs.map(r=>`<div class="row"><div class="l"><b>${esc(r.date.slice(5).replace('-','/'))}</b> ${S.hoursView==='ot'?`${esc(r.from)}–${esc(r.to)}（${r.hours.toFixed(1)} 小時）`:`${esc(r.kind)} ${esc(r.time)}`}<div class="muted">${esc(r.reason)}</div></div><span class="chip warn">${esc(r.status)}</span></div>`).join(''):''}</section>`;
+    ${reqs.length?`<h2 style="margin-top:18px">我的申請</h2>`+reqs.map(r=>`<div class="row"><div class="l"><b>${esc(r.date.slice(5).replace('-','/'))}</b> ${S.hoursView==='ot'?`${esc(r.from)}–${esc(r.to)}（${fmtHM(otMin(r))}）`:`${esc(r.kind)} ${esc(r.time)}`}<div class="muted">${esc(r.reason)}</div></div><span class="chip warn">${esc(r.status)}</span></div>`).join(''):''}</section>`;
 }
 const todayStr=()=>ymd(now());
 function formOT(){ return `<h2>加班單</h2><form id="otForm" novalidate>
@@ -459,9 +460,9 @@ function bind(){
     if(!err&&val('otDate')>todayStr()) err='加班單是事後申請，不能選還沒到的日期；還沒發生的加班請到營運入口用「預先加班單」';
     if(!err){ const live=S.ot.filter(o=>o.status!=='已撤回'), clash=live.find(o=>o.date===val('otDate')&&slotsClash(slotOf(val('otFrom'),val('otTo')),slotOf(o.from,o.to)));
       if(clash) err=`和已送出的加班單（${clash.date.slice(5).replace('-','/')} ${clash.from}–${clash.to}）時段重疊；要改請先把那張抽單`;
-      else { const used=live.filter(o=>o.date.slice(0,7)===val('otDate').slice(0,7)).reduce((a,o)=>a+o.hours,0); if(used+Math.round(mins/6)/10>OT_MONTH_CAP_H) err=`超過每月 ${OT_MONTH_CAP_H} 小時加班上限（這個月已申請 ${used.toFixed(1)} 小時）`; } }
+      else { const used=live.filter(o=>o.date.slice(0,7)===val('otDate').slice(0,7)).reduce((a,o)=>a+otMin(o),0); if(used+mins>OT_MONTH_CAP_H*60) err=`超過每月 ${OT_MONTH_CAP_H} 小時加班上限（這個月已申請 ${fmtHM(used)}）`; } }
     if(err||mins<=0){ S.err=err||'時間不正確'; document.getElementById('otErr').textContent=S.err; return; }
-    S.ot.push({date:val('otDate'),from:val('otFrom'),to:val('otTo'),hours:Math.round(mins/6)/10,reason:val('otWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('加班單已送出，等主管簽核'); };
+    S.ot.push({date:val('otDate'),from:val('otFrom'),to:val('otTo'),mins,reason:val('otWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('加班單已送出，等主管簽核'); };
   const fxf=document.getElementById('fixForm'); if(fxf) fxf.onsubmit=e=>{ e.preventDefault();
     const oth=val('fxPick')==='other', [pd,pk]=oth?[val('fxDate'),val('fxKind')]:val('fxPick').split('|');
     let err=need(val('fxWhy'),'請填寫事由')||need(pd,'請選日期')||need(val('fxTime'),'請選時間');
