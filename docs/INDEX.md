@@ -19,6 +19,7 @@ One folder, one source of truth. Point any Claude surface (chat, Cowork, Code) a
 | `/docs/DEPLOY.md` | Go-live: architecture, steps, cost, security design (Google Cloud) |
 | `/docs/GCP_CHECKLIST.md` | Tick-box checklist: what to decide, who does what, go-live checks |
 | `/docs/RUNBOOK.md` | Operations: rollback, backup and restore drill, secret rotation, monthly checks |
+| `/docs/LOGIN_AND_VIEWS.md` | How sign-in works and what each of the 15 roles sees (table generated from the permission code and tested against /api/me) |
 | `/docs/CLOUD_MEETING.md` | One page for the cloud meeting: cost estimate, 13 decisions, numbers to fill in (draft, 9 Dec 2026; prices unverified) |
 | `/docs/LAUNCH_PLAN.md` | Backend launch plan in three batches: scope, gates, code gaps, risks, open decisions (draft, 8 Dec 2026) |
 
