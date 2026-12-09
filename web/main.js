@@ -24,7 +24,7 @@
     leave_type_for_designated_staff_only: '這個假別只有指定員工可以使用。', exceeds_per_event_limit: '超過每次事件的上限。', quota_exceeded: '超過額度。', leave_overlaps: '這段時間已經有請假申請。',
     bad_date_or_time: '日期或時間格式不對。', comp_must_be_pay_or_comp: '請選擇換加班費或補休。', hours_must_be_half_hours_up_to_12: '加班時數要是 0.5 小時為單位，最多 12 小時。', hours_exceed_time_range: '加班時數超過起訖時間。',
     monthly_overtime_cap: '本月加班已超過上限（46 小時）。', cannot_fix_the_future: '不能補未來的打卡。', bad_kind: '請選擇上班或下班。', forbidden: '你沒有這個權限。', not_found: '找不到。', not_open: '這張單已經處理過了。',
-    reject_needs_reason: '駁回要寫理由。', bad_summary: '匯入的內容格式不對。', no_data_for_month: '這個月還沒有資料。', bad_month: '月份格式不對。', bad_config: '規則設定不合理（級距要由小到大、倍率不能是負數）。', bad_rows: '沒有資料，或一次超過 600 人。', bad_emp_no: '工號格式不對。', bad_value: '有欄位不是正確的數字。', bad_ot: '加班分鐘要有 14 段。', duplicate_emp_no: '檔案裡有重複的工號。', month_published: '這個月已發布並鎖定，要改請先到「本月結果」退回修改。', blocking_warnings: '有嚴重提醒，請先處理或確認。', reason_required: '退回要寫原因（至少 5 個字）。', not_published: '這個月還沒發布。', no_svc_data: '這個月還沒有匯入仁寶檔（先到「仁寶」頁匯入）。', no_label_data: '這個月的仁寶檔是舊版匯入的，沒有「加班類型」資料，請重新匯入仁寶檔。', nobody_matched: '沒有任何一位居服員對得到員編，請先指定員編。', same_emp_no_twice: '兩位仁寶居服員指定到同一個員編，請檢查。', bad_day_type: '日別不對。', bad_label: '標籤不能空白。', bad_worker: '姓名不能空白。', bad_plan: '方案只能是 A 或 B。', bad_extra: '有不認得的加扣項。', bad_kind: '類型不對。', bad_date: '日期不對。', bad_amount: '金額要是 0 以上的數字。', corrects_required: '更正要指出更正哪一筆（要是這位同仁的）。', correction_date_mismatch: '更正的生效日要和被更正那一筆一樣。', corrects_only_for_correction: '只有「更正」才能指定被更正的那一筆。', unknown_employees: '名冊裡沒有這些員編，整份沒有匯入。', duplicate_row: '檔案裡同一個人同一天出現兩次。', only_approved_can_be_cancelled: '只有已核准的才能銷假。', login_required: '請重新登入。', server_error: '伺服器出錯，請稍後再試。'
+    reject_needs_reason: '駁回要寫理由。', receipt_must_be_pdf_or_photo: '診所收據只收 PDF 或照片（jpg、png、heic 等）。', file_type_not_allowed: '這種檔案不能上傳。', content_does_not_match_extension: '檔案內容和副檔名對不起來，請確認檔案沒有壞掉。', empty_file: '檔案是空的。', file_too_large: '檔案太大。', too_many_attachments: '附件最多 5 個。', storage_not_configured: '系統還沒有設定檔案儲存，暫時不能上傳。', bad_summary: '匯入的內容格式不對。', no_data_for_month: '這個月還沒有資料。', bad_month: '月份格式不對。', bad_config: '規則設定不合理（級距要由小到大、倍率不能是負數）。', bad_rows: '沒有資料，或一次超過 600 人。', bad_emp_no: '工號格式不對。', bad_value: '有欄位不是正確的數字。', bad_ot: '加班分鐘要有 14 段。', duplicate_emp_no: '檔案裡有重複的工號。', month_published: '這個月已發布並鎖定，要改請先到「本月結果」退回修改。', blocking_warnings: '有嚴重提醒，請先處理或確認。', reason_required: '退回要寫原因（至少 5 個字）。', not_published: '這個月還沒發布。', no_svc_data: '這個月還沒有匯入仁寶檔（先到「仁寶」頁匯入）。', no_label_data: '這個月的仁寶檔是舊版匯入的，沒有「加班類型」資料，請重新匯入仁寶檔。', nobody_matched: '沒有任何一位居服員對得到員編，請先指定員編。', same_emp_no_twice: '兩位仁寶居服員指定到同一個員編，請檢查。', bad_day_type: '日別不對。', bad_label: '標籤不能空白。', bad_worker: '姓名不能空白。', bad_plan: '方案只能是 A 或 B。', bad_extra: '有不認得的加扣項。', bad_kind: '類型不對。', bad_date: '日期不對。', bad_amount: '金額要是 0 以上的數字。', corrects_required: '更正要指出更正哪一筆（要是這位同仁的）。', correction_date_mismatch: '更正的生效日要和被更正那一筆一樣。', corrects_only_for_correction: '只有「更正」才能指定被更正的那一筆。', unknown_employees: '名冊裡沒有這些員編，整份沒有匯入。', duplicate_row: '檔案裡同一個人同一天出現兩次。', only_approved_can_be_cancelled: '只有已核准的才能銷假。', login_required: '請重新登入。', server_error: '伺服器出錯，請稍後再試。'
   };
   const errText = (d) => { const base = ERR[d && d.error] || '失敗，請再試一次。'; return d && d.error === 'quota_exceeded' ? `${base}剩 ${hrs(d.left)} 小時，你申請 ${hrs(d.requested)} 小時。` : d && d.limitHours ? `${base}上限 ${hrs(d.limitHours)} 小時。` : base; };
   const msgBox = () => h('div', { class: 'msg hidden', role: 'status' });
@@ -47,6 +47,7 @@
     if (me.canPayView) nav.append(link('時薪制', '#/pay'), link('拆帳制', '#/split'), link('月薪資料', '#/salary'));
     if ((me.modules || []).includes('pay') && ((await api('/api/payslips/mine')).data || []).length) nav.append(link('我的薪資單', '#/payslips'));
     if (me.canListEmployees) nav.append(h('a', { href: '/admin.html' }, '員工管理'));
+    if (me.canSeeReceipts) nav.append(link('待補收據', '#/receipts'));
     if (me.canSeeAudit) nav.append(link('稽核紀錄', '#/audit'));
     nav.append(h('a', { href: '#', onclick: async e => { e.preventDefault(); await post('/auth/logout'); location.href = '/'; } }, '登出'));
   }
@@ -92,6 +93,9 @@
     if (kind === 'leave') {
       const bal = (await api('/api/leave/balance')).data || [];
       const sel = h('select', { id: 'lType', required: true }, ...bal.map(b => h('option', { value: b.code }, b.name + (b.left != null ? `（剩 ${hrs(b.left)} 小時）` : ''))));
+      const needsReceipt = () => (bal.find(b => b.code === sel.value) || {}).receiptRequired;
+      const receiptNote = h('div', { id: 'receiptNote', class: 'msg warn hidden', role: 'note' }, '這個假別需要附診所收據（PDF 或照片）。可以先送出申請，送出後會帶你到上傳頁；當天還拿不到收據的話，之後再補也可以。');
+      const showNote = () => receiptNote.classList.toggle('hidden', !needsReceipt()); sel.addEventListener('change', showNote); setTimeout(showNote, 0);
       const d1 = h('input', { id: 'lFrom', type: 'date', required: true, value: today() }), t1 = h('input', { id: 'lFromT', type: 'time', value: '08:00', required: true });
       const d2 = h('input', { id: 'lTo', type: 'date', required: true, value: today() }), t2 = h('input', { id: 'lToT', type: 'time', value: '17:00', required: true });
       const hrsIn = h('input', { id: 'lHours', type: 'number', min: '0.5', step: '0.5', value: '8', required: true });
@@ -99,8 +103,8 @@
       const quick = (t, a, b, n) => h('button', { type: 'button', class: 'ghost', onclick: () => { t1.value = a; t2.value = b; hrsIn.value = n; } }, t);
       form.append(h('h2', {}, '請假申請'), h('div', { class: 'row' }, field('假別', sel, 'lType'), field('開始日期', d1, 'lFrom'), field('開始時間', t1, 'lFromT'), field('結束日期', d2, 'lTo'), field('結束時間', t2, 'lToT'), field('請假時數（0.5 小時為單位）', hrsIn, 'lHours')),
         h('div', { class: 'btnrow' }, quick('全天 8 小時', '08:00', '17:00', 8), quick('上午 4 小時', '08:00', '12:00', 4), quick('下午 4 小時', '13:00', '17:00', 4)),
-        field('事由', reason, 'lReason'), box, h('button', { type: 'submit' }, '送出申請'));
-      form.addEventListener('submit', async e => { e.preventDefault(); const { ok, data } = await post('/api/leave', { leaveType: sel.value, start: `${d1.value}T${t1.value}:00+08:00`, end: `${d2.value}T${t2.value}:00+08:00`, hours: +hrsIn.value, reason: reason.value }); done(ok, data, '已送出：' + (data && data.no) + '，等待主管簽核'); });
+        receiptNote, field('事由', reason, 'lReason'), box, h('button', { type: 'submit' }, '送出申請'));
+      form.addEventListener('submit', async e => { e.preventDefault(); const { ok, data } = await post('/api/leave', { leaveType: sel.value, start: `${d1.value}T${t1.value}:00+08:00`, end: `${d2.value}T${t2.value}:00+08:00`, hours: +hrsIn.value, reason: reason.value }); if (ok && data.receipt && data.receipt.required) { location.hash = '#/request/' + data.id + '?new=1'; return; } done(ok, data, '已送出：' + (data && data.no) + '，等待主管簽核'); });
     } else if (kind === 'overtime') {
       const d = h('input', { id: 'oDate', type: 'date', required: true, value: today() }), s = h('input', { id: 'oFrom', type: 'time', value: '17:00', required: true }), e2 = h('input', { id: 'oTo', type: 'time', value: '19:00', required: true });
       const hrsIn = h('input', { id: 'oHours', type: 'number', min: '0.5', max: '12', step: '0.5', value: '2', required: true });
@@ -132,7 +136,30 @@
   async function mine() { view.append(h('section', { class: 'card' }, h('h2', {}, '我的申請'), table((await api('/api/requests')).data || [], false))); }
   async function inbox() { view.append(h('section', { class: 'card' }, h('h2', {}, '待我簽核'), table((await api('/api/requests/inbox')).data || [], true))); }
 
-  async function detail(id) {
+  /* 病假的診所收據（12/9 會議）：可以先送出、事後補送；只收 PDF 或照片。核准後還能補送，但不能刪。 */
+  async function receiptPanel(d, justFiled) {
+    const r = d.receipt; if (!r) return null;
+    const list = (await api(`/api/requests/${d.id}/attachments`)).data || [], isMine = d.empId === me.id;
+    const open = ['pending', 'countersign'].includes(d.status), canUpload = isMine && (open || d.status === 'approved'), canDelete = isMine && open, box = msgBox();
+    const reload = () => route();
+    const file = h('input', { id: 'receiptFile', type: 'file', accept: '.pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,application/pdf,image/*', 'aria-label': '選擇診所收據（PDF 或照片）' });
+    const upload = async () => {
+      const f = file.files[0]; if (!f) return;
+      const res = await fetch(`/api/requests/${d.id}/attachments`, { method: 'POST', headers: { 'X-Filename': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) { reload(); return; }
+      say(box, errText(data), 'bad'); box.classList.remove('hidden'); file.value = '';
+    };
+    const rows = list.map(a => h('li', {}, h('a', { href: `/api/requests/${d.id}/attachments/${a.id}`, download: '' }, a.filename), `（${Math.max(1, Math.round(a.size / 1024))} KB，${fmt(a.uploadedAt)}）`,
+      canDelete ? h('button', { type: 'button', class: 'ghost', 'data-del': a.id, onclick: async () => { const x = await api(`/api/requests/${d.id}/attachments/${a.id}`, { method: 'DELETE' }); if (x.ok) reload(); else { say(box, errText(x.data), 'bad'); box.classList.remove('hidden'); } } }, '刪除') : null));
+    return h('section', { class: 'card', id: 'receiptBox' }, h('h2', {}, '診所收據'),
+      r.status === 'pending' ? h('div', { id: 'receiptBanner', class: 'msg warn' }, (justFiled ? '申請已送出。' : '') + '病假需要附診所收據（PDF 或照片），目前還沒有。' + (isMine ? '就醫當天拿不到的話，之後補送也可以。' : '') + (r.pendingDays ? `已經等了 ${r.pendingDays} 天。` : ''))
+        : h('div', { id: 'receiptBanner', class: 'msg ok' }, `已附 ${r.count} 個檔案。`),
+      rows.length ? h('ul', { id: 'receiptList' }, rows) : null,
+      canUpload ? h('div', { class: 'btnrow' }, file, h('button', { type: 'button', id: 'receiptUpload', onclick: upload }, r.status === 'pending' ? '上傳收據' : '再補一個檔案')) : null,
+      !canUpload && isMine ? h('p', { class: 'muted' }, '這張單已經結束，不能再補送。') : null, box);
+  }
+  async function detail(id, justFiled) {
     const { ok, data: d } = await api('/api/requests/' + id);
     if (!ok) { view.append(h('div', { class: 'msg bad' }, errText(d))); return; }
     const box = msgBox(), comment = h('textarea', { id: 'comment', maxlength: '500', placeholder: '意見（駁回必填）' });
@@ -148,6 +175,18 @@
           d.canAct ? h('button', { id: 'btnReject', class: 'bad', onclick: () => act('reject', true) }, '駁回') : null,
           isMine && open ? h('button', { id: 'btnWithdraw', class: 'ghost', onclick: () => act('withdraw') }, '抽單') : null,
           d.status === 'approved' ? h('button', { id: 'btnCancel', class: 'ghost', onclick: () => act('cancel') }, '銷假／取消') : null)) : null));
+    const rp = await receiptPanel(d, justFiled); if (rp) view.append(rp);
+  }
+
+  /* 待補收據清單（人資與管理階層）：病假還沒附收據的單，等最久的排前面。補送期限與逾期怎麼處理還沒決定，所以這裡只列出來、不判斷逾期 */
+  async function receipts() {
+    const { ok, data } = await api('/api/requests/receipts-pending'), tb = h('tbody');
+    if (!ok) { view.append(h('div', { class: 'msg bad' }, errText(data))); return; }
+    data.slice().sort((x, y) => y.receipt.pendingDays - x.receipt.pendingDays || x.id - y.id).forEach(r => tb.append(h('tr', { class: 'click', tabindex: '0', 'data-req': r.id, onclick: () => { location.hash = '#/request/' + r.id; }, onkeydown: e => { if (e.key === 'Enter') location.hash = '#/request/' + r.id; } },
+      h('td', {}, r.no), h('td', {}, r.empName), h('td', {}, `${r.leave_type_name || ''}　${fmt(r.start_at)} ～ ${fmt(r.end_at)}`), h('td', {}, chip(r.status)), h('td', { class: 'num' }, r.receipt.pendingDays + ' 天'))));
+    if (!data.length) tb.append(h('tr', {}, h('td', { colspan: 5, class: 'muted' }, '目前沒有待補的收據')));
+    view.append(h('section', { class: 'card', id: 'receiptsPending' }, h('h2', {}, `待補收據（${data.length}）`), h('p', { class: 'muted' }, '病假需要附診所收據，可以事後補送。補送期限與逾期怎麼處理還沒決定，這裡只列出來。'),
+      h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '單號'), h('th', {}, '申請人'), h('th', {}, '內容'), h('th', {}, '狀態'), h('th', {}, '已等'))), tb))));
   }
 
   async function audit() {
@@ -174,7 +213,7 @@
     const hash = location.hash || '#/home', [, name, arg] = hash.split('/');
     view.textContent = ''; await drawNav(name === 'apply' ? '#/apply/leave' : name === 'svc' ? '#/svc' : name === 'pay' ? '#/pay' : name === 'split' ? '#/split' : name === 'salary' ? '#/salary' : name === 'biz' ? '#/biz' : '#/' + name);
     if (name === 'apply') await apply(arg || 'leave'); else if (name === 'mine') await mine(); else if (name === 'inbox') await inbox();
-    else if (name === 'request') await detail(+arg); else if (name === 'audit') await audit();
+    else if (name === 'request') await detail(parseInt(arg, 10), /[?&]new=1/.test(arg || '')); else if (name === 'receipts') await receipts(); else if (name === 'audit') await audit();
     else if (name === 'svc') await ZXViews.svc({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);
     else if (name === 'payslips') await payslips();
     else if (name === 'salary') await ZXViews.salary({ view, h, api, post, fmt, hrs, say, msgBox, me, errText }, arg);

@@ -118,7 +118,8 @@ function createApp({ db, verifyGoogle, config, storage }) {
   app.get('/api/me', needLogin, (req, res) => res.json({ id: req.user.id, name: req.user.name, role: req.user.role, unit: req.user.unit_id, canSeeLocation: can(req.user.role, 'punchLoc'),
     canListEmployees: can(req.user.role, 'mgmt') && can(req.user.role, 'exportAll'), canEditEmployees: can(req.user.role, 'editEmp'), canChangeRole: can(req.user.role, 'perms'), canSeeAudit: can(req.user.role, 'perms'),
     modules, canSvcView: on('svc') && canViewPage(req.user.role, 'svc.case'), canSvcImport: on('svc') && canEditPage(req.user.role, 'svc.case'), canSvcPay: on('svc') && can(req.user.role, 'salary'),
-    canPayView: on('pay') && can(req.user.role, 'salary') && canViewPage(req.user.role, 'pay.run'), canPayEdit: on('pay') && can(req.user.role, 'salary') && pageCode(req.user.role, 'pay.run') === '可編輯', canPayEarly: on('pay') && can(req.user.role, 'editEmp') && can(req.user.role, 'salary') }));
+    canPayView: on('pay') && can(req.user.role, 'salary') && canViewPage(req.user.role, 'pay.run'), canPayEdit: on('pay') && can(req.user.role, 'salary') && pageCode(req.user.role, 'pay.run') === '可編輯', canPayEarly: on('pay') && can(req.user.role, 'editEmp') && can(req.user.role, 'salary'),
+    canSeeReceipts: can(req.user.role, 'finalize') || (can(req.user.role, 'mgmt') && can(req.user.role, 'exportAll')) }));
 
   /* 打卡：IP 由伺服器自己讀；回傳給手機的內容不含位置（位置只給後台） */
   app.post('/api/punch', needLogin, async (req, res) => {
