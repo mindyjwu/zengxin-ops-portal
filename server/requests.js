@@ -9,7 +9,7 @@ const express = require('express');
 const { can } = require('./permissions');
 const { leaveBalance, taipei, OT_MONTH_CAP_H } = require('./leave-rules');
 
-const OPEN = ['pending', 'countersign'];
+const OPEN = ['delegate', 'pending', 'countersign'];   // 等代理人、等主管、等人資：都算「還在簽核中」
 const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const noPrefix = { leave: 'L', overtime: 'OT', punch_fix: 'F' };
 const display = r => noPrefix[r.kind] + r.id;
@@ -25,25 +25,26 @@ async function receiptInfo(q, row) {
 }
 const keepUntil = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 5, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);
 
-/** 這個人現在可不可以處理這張單（依狀態決定是主管關還是人資關） */
+/** 這個人現在可不可以處理這張單（依狀態決定是代理人關、主管關還是人資關） */
 function canAct(actor, r) {
   if (actor.id === r.emp_id) return false;                                   // 不能簽自己的單
+  if (r.status === 'delegate') return r.delegate_id === actor.id;           // 只有被指定的代理人；主管與人資這時還不能動
   if (r.status === 'pending') return r.manager_id === actor.id || (can(actor.role, 'approve') && can(actor.role, 'mgmt') && can(actor.role, 'exportAll'));
   if (r.status === 'countersign') return can(actor.role, 'finalize');
   return false;
 }
-const canSee = (actor, r) => actor.id === r.emp_id || canAct(actor, r) || r.manager_id === actor.id || (can(actor.role, 'mgmt') && can(actor.role, 'exportAll'));
+const canSee = (actor, r) => actor.id === r.emp_id || r.delegate_id === actor.id || canAct(actor, r) || r.manager_id === actor.id || (can(actor.role, 'mgmt') && can(actor.role, 'exportAll'));
 
 function requestsRouter({ db, audit }) {
   const r = express.Router();
   const fail = (res, code, error, extra) => res.status(code).json({ error, ...extra });
 
-  const load = async (q, id) => (await q(`SELECT r.*, e.manager_id, e.name AS emp_name FROM requests r JOIN employees e ON e.id=r.emp_id WHERE r.id=$1`, [id])).rows[0];
+  const load = async (q, id) => (await q(`SELECT r.*, e.manager_id, e.name AS emp_name, d.name AS delegate_name FROM requests r JOIN employees e ON e.id=r.emp_id LEFT JOIN employees d ON d.id=r.delegate_id WHERE r.id=$1`, [id])).rows[0];
   const detail = async (q, row) => {
     const d = row.kind === 'leave' ? (await q('SELECT l.leave_type, t.name AS leave_type_name, l.start_at, l.end_at, l.hours FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0]
       : row.kind === 'overtime' ? (await q('SELECT work_date, start_time, end_time, hours, comp FROM overtime_requests WHERE request_id=$1', [row.id])).rows[0]
         : (await q('SELECT fix_date, punch_kind, fix_time FROM punch_fix_requests WHERE request_id=$1', [row.id])).rows[0];
-    return { no: display(row), id: +row.id, kind: row.kind, empId: row.emp_id, empName: row.emp_name, status: row.status, reason: row.reason, filedAt: row.filed_at, ...d, receipt: await receiptInfo(q, row) };
+    return { no: display(row), id: +row.id, kind: row.kind, empId: row.emp_id, empName: row.emp_name, status: row.status, reason: row.reason, filedAt: row.filed_at, ...(row.kind === 'leave' ? { delegateId: row.delegate_id, delegateName: row.delegate_name } : {}), ...d, receipt: await receiptInfo(q, row) };
   };
 
   const submit = async (req, res, kind, body, validate, insertDetail) => {
@@ -52,18 +53,38 @@ function requestsRouter({ db, audit }) {
     if (v.error) return fail(res, v.code || 400, v.error, v.extra);
     try {
       const id = await db.tx(async q => {
-        const ins = await q('INSERT INTO requests (kind, emp_id, reason, keep_until) VALUES ($1,$2,$3,$4) RETURNING id', [kind, me.id, String(body.reason || '').slice(0, 500) || null, keepUntil()]);
+        const ins = await q('INSERT INTO requests (kind, emp_id, reason, keep_until, delegate_id, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [kind, me.id, String(body.reason || '').slice(0, 500) || null, keepUntil(), v.delegate || null, v.delegate ? 'delegate' : 'pending']);
         await insertDetail(q, ins.rows[0].id, v);
         await q("INSERT INTO approvals (request_id, step, action, actor_id) VALUES ($1,'applicant','submit',$2)", [ins.rows[0].id, me.id]);
         return ins.rows[0].id;
       });
       await audit(req, 'request_submit', noPrefix[kind] + id, { kind });
-      res.status(201).json({ id: +id, no: noPrefix[kind] + id, status: 'pending', receipt: await receiptInfo(db.query, { id, kind, filed_at: new Date() }) });
+      res.status(201).json({ id: +id, no: noPrefix[kind] + id, status: v.delegate ? 'delegate' : 'pending', receipt: await receiptInfo(db.query, { id, kind, filed_at: new Date() }) });
     } catch (e) {
       if (/overlaps/.test(e.message)) return fail(res, 409, 'leave_overlaps');
       throw e;
     }
   };
+
+  /* ---- 職務代理人（12/9 會議）：請假流程 申請人 → 職務代理人 → 主管 → 人資 ----
+     暫定規則（同事還沒回覆，見 docs/DECISIONS.md）：代理人只能是在職的別人；「一定要選」是設定（預設要）；代理人可以同意或婉拒（婉拒要寫理由，單就結束，請申請人重送）；
+     代理人沒回應就一直等，申請人可以改選另一位或抽單。 */
+  const delegateRequired = async () => (await db.query('SELECT delegate_required AS r FROM leave_settings WHERE id=1')).rows[0].r;
+  async function checkDelegate(meId, raw) {
+    const id = raw == null || raw === '' ? null : String(raw).toUpperCase();
+    if (!id) return (await delegateRequired()) ? { error: 'delegate_required' } : { id: null };
+    if (id === meId) return { error: 'bad_delegate' };
+    const d = (await db.query("SELECT id FROM employees WHERE id=$1 AND status='active'", [id])).rows[0];
+    return d ? { id: d.id } : { error: 'bad_delegate' };
+  }
+  r.get('/leave/delegates', async (req, res) => res.json((await db.query("SELECT id, name FROM employees WHERE status='active' AND id <> $1 ORDER BY id", [req.user.id])).rows));   // 只給編號與姓名，讓人挑代理人
+  r.get('/leave/settings', async (req, res) => res.json({ delegateRequired: await delegateRequired() }));
+  r.put('/leave/settings', async (req, res) => {
+    if (!can(req.user.role, 'finalize')) { await audit(req, 'denied', '/api/leave/settings', { need: 'finalize' }); return fail(res, 403, 'forbidden'); }
+    const v = (req.body || {}).delegateRequired; if (typeof v !== 'boolean') return fail(res, 400, 'bad_setting');
+    const before = await delegateRequired(); await db.query('UPDATE leave_settings SET delegate_required=$1 WHERE id=1', [v]);
+    await audit(req, 'leave_settings_change', null, { delegateRequired: { before, after: v } }); res.json({ ok: true });
+  });
 
   /* ---- 請假 ---- */
   r.post('/leave', (req, res) => submit(req, res, 'leave', req.body || {}, async (me, b) => {
@@ -74,11 +95,13 @@ function requestsRouter({ db, audit }) {
     const t = (await db.query('SELECT code, designated_only, active FROM leave_types WHERE code=$1', [b.leaveType])).rows[0];
     if (!t || !t.active) return { error: 'unknown_leave_type' };
     if (t.designated_only) return { error: 'leave_type_for_designated_staff_only', code: 403 };
+    const delegate = await checkDelegate(me.id, b.delegateId);
+    if (delegate.error) return delegate;
     const bal = await leaveBalance(db.query, me, t.code, start);
     const cap = (await db.query('SELECT quota_days, cap_scope FROM leave_types WHERE code=$1', [t.code])).rows[0];
     if (cap.cap_scope === 'event' && cap.quota_days != null && hours > +cap.quota_days * 8) return { error: 'exceeds_per_event_limit', code: 422, extra: { limitHours: +cap.quota_days * 8 } };
     if (bal.left != null && hours > bal.left) return { error: 'quota_exceeded', code: 422, extra: { left: bal.left, requested: hours } };
-    return { type: t.code, start, end, hours };
+    return { type: t.code, start, end, hours, delegate: delegate.id };
   }, (q, id, v) => q('INSERT INTO leave_requests (request_id, leave_type, start_at, end_at, hours) VALUES ($1,$2,$3,$4,$5)', [id, v.type, v.start.toISOString(), v.end.toISOString(), v.hours])));
 
   r.get('/leave/balance', async (req, res) => {
@@ -118,7 +141,7 @@ function requestsRouter({ db, audit }) {
     res.json(out);
   });
   r.get('/requests/inbox', async (req, res) => {
-    const rows = (await db.query(`SELECT r.id FROM requests r WHERE r.status IN ('pending','countersign') ORDER BY r.id LIMIT 500`)).rows;
+    const rows = (await db.query(`SELECT r.id FROM requests r WHERE r.status IN ('delegate','pending','countersign') ORDER BY r.id LIMIT 500`)).rows;
     const out = [];
     for (const x of rows) { const row = await load(db.query, x.id); if (canAct(req.user, row)) out.push(await detail(db.query, row)); }
     res.json(out);
@@ -127,7 +150,7 @@ function requestsRouter({ db, audit }) {
   r.get('/requests/receipts-pending', async (req, res) => {
     if (!(can(req.user.role, 'finalize') || (can(req.user.role, 'mgmt') && can(req.user.role, 'exportAll')))) { await audit(req, 'denied', '/api/requests/receipts-pending', { need: 'finalize' }); return fail(res, 403, 'forbidden'); }
     const rows = (await db.query(`SELECT r.id FROM requests r JOIN leave_requests l ON l.request_id=r.id JOIN leave_types t ON t.code=l.leave_type
-      WHERE r.kind='leave' AND t.receipt_required AND r.status IN ('pending','countersign','approved')
+      WHERE r.kind='leave' AND t.receipt_required AND r.status IN ('delegate','pending','countersign','approved')
         AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.owner_kind='request' AND a.owner_id=r.id::text AND a.deleted_at IS NULL) ORDER BY r.id LIMIT 300`)).rows;
     const out = []; for (const x of rows) out.push(await detail(db.query, await load(db.query, x.id)));
     res.json(out);
@@ -137,6 +160,19 @@ function requestsRouter({ db, audit }) {
     if (!row || !canSee(req.user, row)) return fail(res, row ? 403 : 404, row ? 'forbidden' : 'not_found');
     const history = (await db.query(`SELECT a.step, a.action, a.actor_id, e.name AS actor_name, a.comment, a.at FROM approvals a JOIN employees e ON e.id=a.actor_id WHERE a.request_id=$1 ORDER BY a.id`, [row.id])).rows;
     res.json({ ...(await detail(db.query, row)), history, canAct: canAct(req.user, row) });
+  });
+
+  /* 申請人在「等代理人」時可以改選另一位（代理人沒回應、或選錯人），換人會留紀錄 */
+  r.patch('/requests/:id/delegate', async (req, res) => {
+    const id = /^\d+$/.test(req.params.id) ? +req.params.id : 0, row = id ? await load(db.query, id) : null;
+    if (!row || row.kind !== 'leave') return fail(res, 404, 'not_found');
+    if (row.emp_id !== req.user.id) { await audit(req, 'denied', '/api/requests/' + id + '/delegate', { why: 'not_applicant' }); return fail(res, 403, 'forbidden'); }
+    if (row.status !== 'delegate') return fail(res, 409, 'not_waiting_for_delegate');
+    const d = await checkDelegate(req.user.id, (req.body || {}).delegateId); if (d.error || !d.id) return fail(res, 400, d.error || 'delegate_required');
+    if (d.id === row.delegate_id) return fail(res, 400, 'same_delegate');
+    await db.query("UPDATE requests SET delegate_id=$1 WHERE id=$2 AND status='delegate'", [d.id, id]);
+    await audit(req, 'request_change_delegate', display(row), { from: row.delegate_id, to: d.id });
+    res.json({ ok: true, delegateId: d.id });
   });
 
   /* ---- 簽核動作 ---- */
@@ -157,9 +193,9 @@ function requestsRouter({ db, audit }) {
         } else {
           if (!OPEN.includes(row.status)) return { code: 409, error: 'not_open' };
           if (!canAct(req.user, row)) return { code: 403, error: 'forbidden' };
-          step = row.status === 'pending' ? 'manager' : 'hr';
+          step = row.status === 'delegate' ? 'delegate' : row.status === 'pending' ? 'manager' : 'hr';
           if (action === 'reject') { if (!comment) return { code: 400, error: 'reject_needs_reason' }; to = 'rejected'; }
-          else to = row.status === 'pending' ? 'countersign' : 'approved';
+          else to = row.status === 'delegate' ? 'pending' : row.status === 'pending' ? 'countersign' : 'approved';
         }
         await q('UPDATE requests SET status=$1 WHERE id=$2', [to, row.id]);
         await q('INSERT INTO approvals (request_id, step, action, actor_id, comment) VALUES ($1,$2,$3,$4,$5)', [row.id, step, action, req.user.id, comment || null]);

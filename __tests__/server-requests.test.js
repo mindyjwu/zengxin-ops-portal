@@ -8,6 +8,7 @@ const { annualDays } = require('../server/leave-rules');
 let db, app;
 beforeAll(async () => {
   db = await createDb(); await seed(db);
+  await db.query('UPDATE leave_settings SET delegate_required=false');   // 這個檔案測的是沒有職務代理人的流程（代理人關見 server-delegate.test.js）
   await db.query("INSERT INTO employees (id,name,email,unit_id,role,manager_id,hired_at) VALUES ('J020010','員工乙','b@example.test','J02','employee','J020001','2026-06-01')");
   app = createApp({ db, verifyGoogle: async () => ({}), config: { sessionSecret: 'test-secret-test-secret-test-secret-00', devLogin: true } });
 });

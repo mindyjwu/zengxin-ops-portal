@@ -66,9 +66,17 @@ test.describe('connected web app', () => {
     await emp.page.selectOption('#lType', 'personal');
     await emp.page.fill('#lFrom', '2031-05-05'); await emp.page.fill('#lTo', '2031-05-05');
     await emp.page.fill('#lReason', 'e2e');
+    expect(await emp.page.locator('#lDelegate').evaluate(el => el.required && el.validity.valueMissing)).toBe(true);   // 沒選職務代理人：表單不讓送出（必填）
+    await emp.page.selectOption('#lDelegate', 'J020004');
     await emp.page.click('#applyForm button[type=submit]');
-    await expect(emp.page.locator('.msg.ok')).toContainText('已送出：L');
+    await expect(emp.page.locator('.msg.ok')).toContainText('已送出：L'); await expect(emp.page.locator('.msg.ok')).toContainText('職務代理人確認');
     const no = (await emp.page.locator('.msg.ok').innerText()).match(/L\d+/)[0];
+
+    const del = await login(browser, 'admin@example.test');                                   // 職務代理人先確認，主管才看得到
+    const mgr0 = await login(browser, 'manager@example.test'); await mgr0.page.goto(BASE + '/app.html#/inbox'); await expect(mgr0.page.locator('tr.click', { hasText: no })).toHaveCount(0); await mgr0.ctx.close();
+    await del.page.goto(BASE + '/app.html#/inbox'); await del.page.locator('tr.click', { hasText: no }).click();
+    await expect(del.page.locator('h2', { hasText: no })).toContainText('待代理人確認'); await del.page.click('#btnApprove');
+    await expect(del.page.locator('h2', { hasText: no })).toContainText('待主管簽核'); await del.ctx.close();
 
     const mgr = await login(browser, 'manager@example.test');
     await mgr.page.goto(BASE + '/app.html#/inbox');
@@ -88,15 +96,18 @@ test.describe('connected web app', () => {
     await emp.page.goto(BASE + '/app.html#/mine');
     await expect(emp.page.locator('tr', { hasText: no })).toContainText('已核准');
     await emp.page.locator('tr.click', { hasText: no }).click();
-    await expect(emp.page.locator('tbody').last()).toContainText('直屬主管');
+    await expect(emp.page.locator('tbody').last()).toContainText('直屬主管'); await expect(emp.page.locator('tbody').last()).toContainText('職務代理人');
     for (const c of [emp, mgr, hr]) await c.ctx.close();
   });
 
   test('errors are explained in Chinese: overlap, quota, reject needs a reason', async ({ browser }) => {
     const emp = await login(browser, 'a@example.test');
-    const file = async (from, hours) => { await emp.page.goto(BASE + '/app.html#/apply/leave'); await emp.page.selectOption('#lType', 'family'); await emp.page.fill('#lFrom', from); await emp.page.fill('#lTo', from); await emp.page.fill('#lHours', String(hours)); await emp.page.click('#applyForm button[type=submit]'); };
+    const file = async (from, hours) => { await emp.page.goto(BASE + '/app.html#/apply/leave'); await emp.page.selectOption('#lType', 'family'); await emp.page.fill('#lFrom', from); await emp.page.fill('#lTo', from); await emp.page.fill('#lHours', String(hours)); await emp.page.selectOption('#lDelegate', 'J020004'); await emp.page.click('#applyForm button[type=submit]'); };
     await file('2031-06-02', 4); await expect(emp.page.locator('.msg.ok')).toBeVisible();
     await file('2031-06-02', 4); await expect(emp.page.locator('.msg.bad')).toContainText('已經有請假申請');
+    const del = await login(browser, 'admin@example.test'); await del.page.goto(BASE + '/app.html#/inbox'); await del.page.locator('tr.click').first().click();
+    await del.page.click('#btnReject'); await expect(del.page.locator('.msg.bad')).toContainText('駁回要寫理由');    // 代理人婉拒也要寫理由
+    await del.page.click('#btnApprove'); await expect(del.page.locator('h2').first()).toContainText('待主管簽核'); await del.ctx.close();   // 代理人同意後，單才送到主管
     const mgr = await login(browser, 'manager@example.test');
     await mgr.page.goto(BASE + '/app.html#/inbox');
     await mgr.page.locator('tr.click').first().click();

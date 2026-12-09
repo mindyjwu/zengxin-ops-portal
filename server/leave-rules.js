@@ -35,17 +35,17 @@ async function leaveBalance(q, emp, type, startAt, excludeRequestId = 0) {
   if (t.code === 'annual') quota = annualDays(emp.hired_at, startAt) * WORK_DAY_H;
   else if (t.code === 'comp') {
     const earned = +(await q("SELECT COALESCE(SUM(o.hours),0) AS h FROM overtime_requests o JOIN requests r ON r.id=o.request_id WHERE r.emp_id=$1 AND o.comp='comp' AND r.status='approved'", [emp.id])).rows[0].h;
-    const usedAll = +(await q("SELECT COALESCE(SUM(l.hours),0) AS h FROM leave_requests l JOIN requests r ON r.id=l.request_id WHERE r.emp_id=$1 AND l.leave_type='comp' AND r.status IN ('approved','pending','countersign') AND r.id <> $2", [emp.id, excludeRequestId])).rows[0].h;
+    const usedAll = +(await q("SELECT COALESCE(SUM(l.hours),0) AS h FROM leave_requests l JOIN requests r ON r.id=l.request_id WHERE r.emp_id=$1 AND l.leave_type='comp' AND r.status IN ('approved','delegate','pending','countersign') AND r.id <> $2", [emp.id, excludeRequestId])).rows[0].h;
     return { quota: earned, used: 0, pending: usedAll, left: Math.max(0, earned - usedAll), scope: 'balance' };
   }
   else if (t.quota_days != null) quota = +t.quota_days * WORK_DAY_H;
   const used = t.cap_scope === 'event' ? 0 : await sum([type], ['approved']);
-  const pending = t.cap_scope === 'event' ? 0 : await sum([type], ['pending', 'countersign']);
+  const pending = t.cap_scope === 'event' ? 0 : await sum([type], ['delegate', 'pending', 'countersign']);
   let left = quota == null ? null : Math.max(0, quota - used - pending);
   if (t.group_code && t.cap_scope !== 'event') {
     const g = (await q('SELECT cap_hours FROM leave_groups WHERE code=$1', [t.group_code])).rows[0];
     const members = (await q('SELECT code FROM leave_types WHERE group_code=$1', [t.group_code])).rows.map(x => x.code);
-    const gu = await sum(members, ['approved', 'pending', 'countersign']);
+    const gu = await sum(members, ['approved', 'delegate', 'pending', 'countersign']);
     const gl = Math.max(0, +g.cap_hours - gu);
     left = left == null ? gl : Math.min(left, gl);
   }
