@@ -31,7 +31,7 @@ owner/decision-maker across the companies.
 
 ## Systems in scope
 - 104 attendance platform — current subscription, candidate to replace (Plan B) or keep with CSV/Excel imports (Plan A).
-- 仁寶 care-management system — integration planned (API / webhook / CSV still undecided).
+- 仁寶 care-management system — **no open API** (owner, 9 Dec 2026): integration stays Excel / CSV import; the browser strips client names and ID numbers before anything is sent.
 - Compliance: Taiwan 個資法 (Personal Data Protection Act).
 
 ## Known inconsistencies to resolve (do not assume — ask the owner)

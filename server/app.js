@@ -9,6 +9,7 @@ const { can, requireCap, canViewPage, canEditPage, pageCode } = require('./permi
 const { clientIp, punchRecord } = require('../backend/punch-ip');
 const { employeesRouter } = require('./employees');
 const { requestsRouter, canSee, OPEN } = require('./requests');
+const { bizRouter } = require('./biz');
 const { requestAttachmentsRouter } = require('./attachments');
 const { createStorage } = require('./storage');
 const { svcRouter } = require('./svc');
@@ -161,6 +162,7 @@ function createApp({ db, verifyGoogle, config, storage }) {
     app.use('/api/pay/insurance', needLogin, insuranceRouter({ audit }));
     app.use('/api/payslips', needLogin, payslipsRouter({ db, audit }));
   } else moduleOff('/api/pay', '/api/payslips');
+  app.use('/api/biz', needLogin, bizRouter({ db, audit }));          // 簽核申請單（報價、出差、零佣金）：屬 core 模組
   app.use('/api/requests/:id/attachments', needLogin, requestAttachmentsRouter({ db, audit, storage: files, maxBytes: maxUploadBytes, canSee, OPEN }));
   app.use('/api', needLogin, requestsRouter({ db, audit }));
   app.use(express.static(path.join(__dirname, '..', 'web'), { index: 'index.html', maxAge: 0 }));
