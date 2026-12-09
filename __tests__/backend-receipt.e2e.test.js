@@ -23,7 +23,7 @@ async function login(browser, email) {
   await expect(page.locator('#who')).toBeVisible(); return { ctx, page };
 }
 const fileSick = async (page, day) => {
-  await page.goto(BASE + '/app.html#/apply/leave'); await page.selectOption('#lType', 'sick'); await page.fill('#lFrom', day); await page.fill('#lTo', day); await page.fill('#lReason', '感冒就醫');
+  await page.goto(BASE + '/app.html#/apply/leave'); await page.selectOption('#lType', 'sick'); await page.fill('#lFrom', day); await page.fill('#lTo', day); await page.fill('#lReason', '感冒就醫'); await page.selectOption('#lDelegate', 'J020004');
 };
 
 test('sick leave: a reminder on the form, filing leads to the upload page, the banner says the receipt is missing, HR sees it listed, uploading clears it', async ({ browser }) => {
@@ -53,11 +53,12 @@ test('after approval the receipt can still be sent (補送), but not deleted; a 
   const a = await login(browser, 'a@example.test'); await fileSick(a.page, '2031-09-04'); await a.page.click('#applyForm button[type=submit]'); await expect(a.page.locator('#receiptBox')).toBeVisible();
   const id = (await a.page.url()).match(/request\/(\d+)/)[1];
   const mgr = await login(browser, 'manager@example.test'), hr = await login(browser, 'hr@example.test');
-  for (const p of [mgr, hr]) { await p.page.goto(BASE + '/app.html#/request/' + id); await p.page.click('#btnApprove'); }
+  const del = await login(browser, 'admin@example.test');                                                    // 先由職務代理人確認，再主管、人資
+  for (const p of [del, mgr, hr]) { await p.page.goto(BASE + '/app.html#/request/' + id); await p.page.click('#btnApprove'); }
   await expect(hr.page.locator('#receiptBanner')).toContainText('還沒有');                                                                 // 簽核的人看得到「收據還沒補」，但沒有被擋住
   await a.page.goto(BASE + '/app.html#/request/' + id); await expect(a.page.locator('.chip').first()).toContainText('已核准');
   await a.page.setInputFiles('#receiptFile', path.join(tmp, 'receipt.pdf')); await a.page.click('#receiptUpload'); await expect(a.page.locator('#receiptBanner')).toContainText('已附 1 個檔案'); await expect(a.page.locator('[data-del]')).toHaveCount(0);
-  await a.page.goto(BASE + '/app.html#/apply/leave'); await a.page.selectOption('#lType', 'annual'); await a.page.fill('#lFrom', '2031-09-08'); await a.page.fill('#lTo', '2031-09-08'); await a.page.click('#applyForm button[type=submit]');
+  await a.page.goto(BASE + '/app.html#/apply/leave'); await a.page.selectOption('#lType', 'annual'); await a.page.fill('#lFrom', '2031-09-08'); await a.page.fill('#lTo', '2031-09-08'); await a.page.selectOption('#lDelegate', 'J020004'); await a.page.click('#applyForm button[type=submit]');
   await expect(a.page.locator('.msg.ok')).toContainText('已送出'); await expect(a.page.locator('#receiptBox')).toHaveCount(0);
   await a.ctx.close(); await mgr.ctx.close(); await hr.ctx.close();
 });

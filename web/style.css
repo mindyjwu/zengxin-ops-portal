@@ -48,3 +48,4 @@ input.wide{width:260px;max-width:100%}
 .bizsteps li.cur{font-weight:600}.bizsteps li.vac{color:var(--muted,#777)}.bizsteps .who{color:var(--muted,#777);font-weight:400}.blkchain{margin:2px 0 8px}
 /* 病假診所收據 */
 #receiptList{margin:8px 0;padding-left:20px}#receiptList li{margin:4px 0}#receiptList button{margin-left:8px}
+.msg.info{border-color:var(--accent)}
