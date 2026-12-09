@@ -362,6 +362,8 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 - [ ] 後端模組開關（12/8，`__tests__/server-modules.test.js`、`__tests__/backend-modules.e2e.test.js`、`deploy.test.js`、`gcp-scripts.test.js`）: with `ENABLED_MODULES=core` every `/api/pay/*`, `/api/payslips` and `/api/svc` path (reads and writes, logged in or not) answers 404 `module_disabled`, while punch, leave, requests, employees and audit keep working; `/api/me` lists the modules and turns the pay and 仁寶 flags off; the menu has no 時薪制 / 拆帳制 / 月薪資料 / 我的薪資單 / 仁寶 for HR or a manager; production with no setting opens only `core`; an unknown name refuses to start; the deploy script passes `ENABLED_MODULES` (default `core`). **Manual, after the first real deploy:** with the variable unset, open the deployed site as HR and confirm the menu has no pay items.
 
+- [ ] 登入失敗限流（12/9，`__tests__/server-login-limit.test.js`）: failures are counted in the database and shared by two app instances; only failures count (40 successful logins from one IP are all accepted); each source IP has its own count and a spoofed X-Forwarded-For entry does not dodge it; at the limit the answer is 429 with Retry-After and exactly one `login_rate_limited` audit entry; a blocked IP is refused even with a correct login; if the limiter cannot reach the database the login is refused (503); on real PostgreSQL with a connection pool 60 simultaneous failures are all counted. **Manual, after the first real deploy:** with the office network, sign in five staff at the same time and confirm none is refused.
+
 ## Test Results Template
 
 **Tester Name:** _______________

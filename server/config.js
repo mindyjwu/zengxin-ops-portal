@@ -22,12 +22,15 @@ function loadConfig(env = process.env) {
     allowedOrigins: origins, trustedHops: hopsRaw === '' ? 1 : +hopsRaw, devLogin: get('DEV_LOGIN') === '1', bootstrapAdminEmail: get('BOOTSTRAP_ADMIN_EMAIL').toLowerCase(),
     /* 檔案儲存：沒指定時，有 STORAGE_DIR 就用本機資料夾，否則只放記憶體（本機與測試）；正式環境一定要用 Cloud Storage */
     storageDriver: get('STORAGE_DRIVER') || (get('STORAGE_DIR') ? 'local' : 'memory'), storageDir: get('STORAGE_DIR'), storageBucket: get('STORAGE_BUCKET'),
+    loginFailMax: +(get('LOGIN_FAIL_MAX') || 20), loginWindowMin: +(get('LOGIN_WINDOW_MIN') || 10),   // 登入失敗限流：每個來源 IP 在這個窗內最多失敗幾次
     maxUploadBytes: (get('MAX_UPLOAD_MB') === '' ? 10 : +get('MAX_UPLOAD_MB')) * 1024 * 1024
   };
   try { cfg.modules = resolveModules(get('ENABLED_MODULES'), production); } catch (e) { cfg.modules = ['core']; errors.push(e.message); }
   if (!['memory', 'local', 'gcs'].includes(cfg.storageDriver)) errors.push('STORAGE_DRIVER：只能是 memory、local 或 gcs');
   if (cfg.storageDriver === 'local' && !cfg.storageDir) errors.push('STORAGE_DIR：STORAGE_DRIVER=local 時要指定存放檔案的資料夾');
   if (cfg.storageDriver === 'gcs' && !/^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$/.test(cfg.storageBucket)) errors.push('STORAGE_BUCKET：Cloud Storage 儲存桶名稱（小寫英數、點、底線、連字號）');
+  if (!(Number.isInteger(cfg.loginFailMax) && cfg.loginFailMax >= 1 && cfg.loginFailMax <= 1000)) errors.push('LOGIN_FAIL_MAX：登入失敗上限，1 到 1000 的整數（預設 20）');
+  if (!(Number.isInteger(cfg.loginWindowMin) && cfg.loginWindowMin >= 1 && cfg.loginWindowMin <= 120)) errors.push('LOGIN_WINDOW_MIN：登入失敗計算的分鐘數，1 到 120 的整數（預設 10）');
   if (!(cfg.maxUploadBytes >= 1024 * 1024 && cfg.maxUploadBytes <= 25 * 1024 * 1024)) errors.push('MAX_UPLOAD_MB：附件大小上限，1 到 25（MB）');
   if (production) {
     if (!cfg.databaseUrl) errors.push('DATABASE_URL：PostgreSQL 連線字串（Cloud SQL）');

@@ -3,7 +3,8 @@
  * createApp 把資料庫與 Google 驗證做成參數傳進來，測試時可以換成假的。
  */
 const express = require('express');
-const { makeSession, readSession, parseCookies, limiter } = require('./auth');
+const { makeSession, readSession, parseCookies } = require('./auth');
+const { createLoginLimiter } = require('./rate-limit');
 const { can, requireCap, canViewPage, canEditPage, pageCode } = require('./permissions');
 const { clientIp, punchRecord } = require('../backend/punch-ip');
 const { employeesRouter } = require('./employees');
@@ -61,17 +62,19 @@ function createApp({ db, verifyGoogle, config, storage }) {
     next();
   });
 
-  const loginOk = limiter(10, 60_000);
+  /* 登入失敗限流（B1）：計數放資料庫，幾個實例共用；成功登入不算，辦公室同一個 IP 的大家早上一起登入不會被擋 */
+  const failLimit = createLoginLimiter(db, { max: cfg.loginFailMax || 20, windowMs: (cfg.loginWindowMin || 10) * 60_000 });
   const setSession = (res, empId) => {
     const attrs = ['HttpOnly', 'Path=/', 'SameSite=Lax', 'Max-Age=28800'].concat(cfg.production ? ['Secure'] : []);
     res.set('Set-Cookie', `zx_session=${makeSession(empId, cfg.sessionSecret)}; ${attrs.join('; ')}`);
   };
   const login = async (req, res, email) => {
     const r = await db.query("SELECT id, name, role FROM employees WHERE lower(email)=lower($1) AND status='active'", [email]);
-    if (!r.rows[0]) { await audit(req, 'login_denied', email, { reason: 'not_an_employee' }); return res.status(403).json({ error: 'not_an_employee' }); }
+    if (!r.rows[0]) { await audit(req, 'login_denied', email, { reason: 'not_an_employee' }); return false; }   // 呼叫端回 403（先記失敗次數，再回應）
     req.user = r.rows[0]; setSession(res, r.rows[0].id);
     await audit(req, 'login_ok', r.rows[0].id);
     res.json({ id: r.rows[0].id, name: r.rows[0].name, role: r.rows[0].role });
+    return true;
   };
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));                                                  // 活著嗎（不碰資料庫）
@@ -80,20 +83,30 @@ function createApp({ db, verifyGoogle, config, storage }) {
   app.get('/auth/config', (req, res) => res.json({ googleClientId: cfg.googleClientId || '', devLogin: !!(cfg.devLogin && !cfg.production) }));
 
   app.post('/auth/google', async (req, res) => {
-    if (!loginOk(ipOf(req))) return res.status(429).json({ error: 'too_many_attempts' });
+    const key = 'ip:' + (ipOf(req) || 'unknown');
+    let gate;
+    try { gate = await failLimit.check(key); } catch (e) { console.error('登入限流查詢失敗', e.message); return res.status(503).json({ error: 'try_again_later' }); }   // 限流查不到就不放行（寧可暫時不能登入）
+    if (gate.blocked) { res.set('Retry-After', String(gate.retryAfterSec)); return res.status(429).json({ error: 'too_many_attempts', retryAfterSec: gate.retryAfterSec }); }
+    let status = 0, body = null;   // 失敗時先記次數再回應，這樣回應之後馬上再試的人一定算得到
     try {
       const g = await verifyGoogle(String((req.body || {}).idToken || ''));
       if (!g.emailVerified) throw new Error('email_not_verified');
       if (cfg.allowedDomain && g.hd !== cfg.allowedDomain) throw new Error('wrong_domain');
-      await login(req, res, g.email);
+      if (await login(req, res, g.email)) return;
+      status = 403; body = { error: 'not_an_employee' };
     } catch (e) {
-      await audit(req, 'login_denied', null, { reason: String(e.message || 'invalid_token').slice(0, 80) });
-      res.status(401).json({ error: 'invalid_login' });
+      await audit(req, 'login_denied', null, { reason: String(e.message || 'invalid_token').slice(0, 80) }).catch(() => {});
+      status = 401; body = { error: 'invalid_login' };
     }
+    try {
+      const n = await failLimit.fail(key);
+      if (n === failLimit.max) await audit(req, 'login_rate_limited', key, { failures: n, windowMinutes: failLimit.windowMs / 60_000 });   // 只在剛好到上限時記一筆，被攻擊時不會把稽核紀錄灌爆
+    } catch (e) { console.error('登入失敗次數沒記到', e.message); }
+    res.status(status).json(body);
   });
 
   /* 開發與測試用的假登入：只有明確開啟、且不是正式環境才存在 */
-  if (cfg.devLogin && !cfg.production) app.post('/auth/dev-login', async (req, res) => login(req, res, String((req.body || {}).email || '')));
+  if (cfg.devLogin && !cfg.production) app.post('/auth/dev-login', async (req, res) => { if (!(await login(req, res, String((req.body || {}).email || '')))) res.status(403).json({ error: 'not_an_employee' }); });
 
   app.post('/auth/logout', async (req, res) => {
     if (req.user) await audit(req, 'logout', req.user.id);

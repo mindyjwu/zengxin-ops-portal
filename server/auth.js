@@ -42,14 +42,4 @@ function parseCookies(header) {
   return out;
 }
 
-/** 很簡單的限流：同一個來源在一段時間內只能嘗試登入有限次，擋暴力嘗試 */
-function limiter(max, windowMs) {
-  const hits = new Map();
-  return key => {
-    const now = Date.now(), arr = (hits.get(key) || []).filter(t => now - t < windowMs);
-    arr.push(now); hits.set(key, arr);
-    return arr.length <= max;
-  };
-}
-
-module.exports = { makeSession, readSession, googleVerifier, parseCookies, limiter };
+module.exports = { makeSession, readSession, googleVerifier, parseCookies };
