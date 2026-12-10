@@ -23,11 +23,14 @@ describe('database rules (they hold even if the API is bypassed)', () => {
     expect((await db.query("SELECT cap_hours::int AS h FROM leave_groups WHERE code='sickgrp'")).rows[0].h).toBe(264);
     expect((await db.query("SELECT count(*)::int AS n FROM leave_types WHERE designated_only")).rows[0].n).toBe(2);
   });
-  test('half-hour units, valid periods and statuses are enforced by the database', async () => {
+  test('minutes, valid periods and statuses are enforced by the database', async () => {
     const r = (await db.query("INSERT INTO requests (kind, emp_id, keep_until) VALUES ('leave','J020003','2031-01-01') RETURNING id")).rows[0].id;
-    await expect(db.query("INSERT INTO leave_requests VALUES ($1,'sick','2031-01-02T00:00:00Z','2031-01-03T00:00:00Z',1.3)", [r])).rejects.toThrow();
-    await expect(db.query("INSERT INTO leave_requests VALUES ($1,'sick','2031-01-03T00:00:00Z','2031-01-02T00:00:00Z',1)", [r])).rejects.toThrow();
-    await expect(db.query("INSERT INTO leave_requests VALUES ($1,'nope','2031-01-02T00:00:00Z','2031-01-03T00:00:00Z',1)", [r])).rejects.toThrow();
+    const ins = (minutes, hours, from = '2031-01-02T00:00:00Z', to = '2031-01-03T00:00:00Z', type = 'sick') => db.query('INSERT INTO leave_requests (request_id, leave_type, start_at, end_at, hours, minutes) VALUES ($1,$2,$3,$4,$5,$6)', [r, type, from, to, hours, minutes]);
+    await expect(ins(0, 0)).rejects.toThrow();                                           // 時間長度要大於 0
+    await expect(ins(90, 2)).rejects.toThrow();                                          // 小時與分鐘對不起來
+    await expect(ins(60, 1, '2031-01-03T00:00:00Z', '2031-01-02T00:00:00Z')).rejects.toThrow();   // 結束早於開始
+    await expect(ins(60, 1, undefined, undefined, 'nope')).rejects.toThrow();           // 沒有這種假別
+    await expect(ins(152, 2.5333)).resolves.toBeDefined();                               // 2 小時 32 分：不再要求半小時為單位
     await expect(db.query("UPDATE requests SET status='bogus' WHERE id=$1", [r])).rejects.toThrow();
   });
   test('status can only move along the allowed path, and approvals are append-only', async () => {
@@ -50,8 +53,8 @@ describe('leave requests', () => {
     expect(ok.body).toMatchObject({ status: 'pending' });
     expect(ok.body.no).toMatch(/^L\d+$/);
     expect((await a.post('/api/leave').send({ leaveType: 'personal', start: 'x', end: 'y', hours: 8 })).body.error).toBe('bad_period');
-    expect((await leave(a, 'personal', '2030-02-05', '2030-02-05', 0)).body.error).toBe('hours_must_be_positive_half_hours');
-    expect((await leave(a, 'personal', '2030-02-05', '2030-02-05', 1.3)).status).toBe(400);
+    expect((await leave(a, 'personal', '2030-02-05', '2030-02-05', 0)).body.error).toBe('bad_duration');
+    expect((await leave(a, 'personal', '2030-02-05', '2030-02-05', 1.2345)).body.error).toBe('bad_duration');      // 不是整數分鐘
     expect((await leave(a, 'personal', '2030-02-05', '2030-02-05', 12)).body.error).toBe('hours_exceed_period');
     expect((await leave(a, 'nonsense', '2030-02-05', '2030-02-05', 4)).body.error).toBe('unknown_leave_type');
     expect((await request(app).post('/api/leave').send({})).status).toBe(401);
@@ -144,7 +147,7 @@ describe('overtime', () => {
     const a = await as('b@example.test');
     expect((await ot(a, '2030-05-02', 3)).status).toBe(201);
     expect((await ot(a, '2030-05-03', 2, 'cash')).body.error).toBe('comp_must_be_pay_or_comp');
-    expect((await ot(a, '2030-05-03', 13)).body.error).toBe('hours_must_be_half_hours_up_to_12');
+    expect((await ot(a, '2030-05-03', 13)).body.error).toBe('overtime_over_12_hours');
     expect((await ot(a, '2030-05-03', 5, 'pay', '17:00', '19:00')).body.error).toBe('hours_exceed_time_range');
     expect((await a.post('/api/overtime').send({ workDate: 'x', startTime: '1', endTime: '2', hours: 1, comp: 'pay' })).body.error).toBe('bad_date_or_time');
     for (const d of ['04', '05', '06']) expect((await ot(a, `2030-05-${d}`, 12, 'pay', '08:00', '20:00')).status).toBe(201);   // 3 + 36 = 39
