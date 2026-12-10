@@ -16,17 +16,19 @@
   const fmt = iso => iso ? new Intl.DateTimeFormat('zh-TW', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)).replace(/\//g, '-') : '';
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
   const hrs = n => (+n).toFixed(1).replace(/\.0$/, '');
+  /* 時間長度一律用「小時＋分鐘」顯示（12/10）：152 分鐘 → 2 小時 32 分；不到一小時只顯示分鐘 */
+  const hm = m => { m = Math.max(0, Math.round(+m || 0)); const hh = Math.floor(m / 60), r = m % 60; return hh ? `${hh} 小時 ${r} 分` : `${r} 分`; };
   const STATUS = { delegate: ['待代理人確認', 'info'], pending: ['待主管簽核', 'warn'], countersign: ['待人資複核', 'info'], approved: ['已核准', 'ok'], rejected: ['已駁回', 'bad'], cancelled: ['已銷假', ''], withdrawn: ['已抽單', ''] };
   const KIND = { leave: '請假', overtime: '加班', punch_fix: '補打卡' };
   const chip = s => h('span', { class: 'chip ' + (STATUS[s] || ['', ''])[1] }, (STATUS[s] || [s])[0]);
   const ERR = {
-    bad_period: '起訖時間不對。', hours_must_be_positive_half_hours: '時數要大於 0，而且是 0.5 小時為單位。', hours_exceed_period: '請假時數超過起訖時間。', unknown_leave_type: '假別不存在。',
+    bad_period: '起訖時間不對。', bad_duration: '時間長度要大於 0，而且是整數分鐘。', overtime_over_12_hours: '加班一次最多 12 小時。', hours_exceed_period: '請假時數超過起訖時間。', unknown_leave_type: '假別不存在。',
     leave_type_for_designated_staff_only: '這個假別只有指定員工可以使用。', exceeds_per_event_limit: '超過每次事件的上限。', quota_exceeded: '超過額度。', leave_overlaps: '這段時間已經有請假申請。',
-    bad_date_or_time: '日期或時間格式不對。', comp_must_be_pay_or_comp: '請選擇換加班費或補休。', hours_must_be_half_hours_up_to_12: '加班時數要是 0.5 小時為單位，最多 12 小時。', hours_exceed_time_range: '加班時數超過起訖時間。',
+    bad_date_or_time: '日期或時間格式不對。', comp_must_be_pay_or_comp: '請選擇換加班費或補休。', hours_exceed_time_range: '加班時數超過起訖時間。',
     monthly_overtime_cap: '本月加班已超過上限（46 小時）。', cannot_fix_the_future: '不能補未來的打卡。', bad_kind: '請選擇上班或下班。', forbidden: '你沒有這個權限。', not_found: '找不到。', not_open: '這張單已經處理過了。',
     reject_needs_reason: '駁回要寫理由。', delegate_required: '請選一位職務代理人。', bad_delegate: '職務代理人要是在職的同事，而且不能是自己。', not_waiting_for_delegate: '這張單已經不在等代理人確認，不能改選。', same_delegate: '這已經是目前的代理人。', receipt_must_be_pdf_or_photo: '診所收據只收 PDF 或照片（jpg、png、heic 等）。', file_type_not_allowed: '這種檔案不能上傳。', content_does_not_match_extension: '檔案內容和副檔名對不起來，請確認檔案沒有壞掉。', empty_file: '檔案是空的。', file_too_large: '檔案太大。', too_many_attachments: '附件最多 5 個。', storage_not_configured: '系統還沒有設定檔案儲存，暫時不能上傳。', bad_summary: '匯入的內容格式不對。', no_data_for_month: '這個月還沒有資料。', bad_month: '月份格式不對。', bad_config: '規則設定不合理（級距要由小到大、倍率不能是負數）。', bad_rows: '沒有資料，或一次超過 600 人。', bad_emp_no: '工號格式不對。', bad_value: '有欄位不是正確的數字。', bad_ot: '加班分鐘要有 14 段。', duplicate_emp_no: '檔案裡有重複的工號。', month_published: '這個月已發布並鎖定，要改請先到「本月結果」退回修改。', blocking_warnings: '有嚴重提醒，請先處理或確認。', reason_required: '退回要寫原因（至少 5 個字）。', not_published: '這個月還沒發布。', no_svc_data: '這個月還沒有匯入仁寶檔（先到「仁寶」頁匯入）。', no_label_data: '這個月的仁寶檔是舊版匯入的，沒有「加班類型」資料，請重新匯入仁寶檔。', nobody_matched: '沒有任何一位居服員對得到員編，請先指定員編。', same_emp_no_twice: '兩位仁寶居服員指定到同一個員編，請檢查。', bad_day_type: '日別不對。', bad_label: '標籤不能空白。', bad_worker: '姓名不能空白。', bad_plan: '方案只能是 A 或 B。', bad_extra: '有不認得的加扣項。', bad_kind: '類型不對。', bad_date: '日期不對。', bad_amount: '金額要是 0 以上的數字。', corrects_required: '更正要指出更正哪一筆（要是這位同仁的）。', correction_date_mismatch: '更正的生效日要和被更正那一筆一樣。', corrects_only_for_correction: '只有「更正」才能指定被更正的那一筆。', unknown_employees: '名冊裡沒有這些員編，整份沒有匯入。', duplicate_row: '檔案裡同一個人同一天出現兩次。', only_approved_can_be_cancelled: '只有已核准的才能銷假。', login_required: '請重新登入。', server_error: '伺服器出錯，請稍後再試。'
   };
-  const errText = (d) => { const base = ERR[d && d.error] || '失敗，請再試一次。'; return d && d.error === 'quota_exceeded' ? `${base}剩 ${hrs(d.left)} 小時，你申請 ${hrs(d.requested)} 小時。` : d && d.limitHours ? `${base}上限 ${hrs(d.limitHours)} 小時。` : base; };
+  const errText = (d) => { const base = ERR[d && d.error] || '失敗，請再試一次。'; return d && d.error === 'quota_exceeded' ? `${base}剩 ${hm(d.leftMin)}，你申請 ${hm(d.requestedMin)}。` : d && d.limitMinutes ? `${base}上限 ${hm(d.limitMinutes)}。` : base; };
   const msgBox = () => h('div', { class: 'msg hidden', role: 'status' });
   const say = (box, text, kind) => { box.textContent = text; box.className = 'msg ' + (kind || ''); };
 
@@ -68,7 +70,7 @@
     };
     const balBody = h('tbody');
     api('/api/leave/balance').then(({ data }) => (data || []).filter(b => ['annual', 'sick', 'personal', 'family', 'menstrual', 'comp'].includes(b.code)).forEach(b =>
-      balBody.append(h('tr', {}, h('td', {}, b.name), h('td', { class: 'num' }, b.left == null ? '不設上限' : hrs(b.left) + ' 小時'), h('td', { class: 'num' }, hrs(b.used || 0)), h('td', { class: 'num' }, hrs(b.pending || 0))))));
+      balBody.append(h('tr', {}, h('td', {}, b.name), h('td', { class: 'num' }, b.left == null ? '不設上限' : hm(b.leftMin)), h('td', { class: 'num' }, hm(b.usedMin || 0)), h('td', { class: 'num' }, hm(b.pendingMin || 0))))));
     const mine = (await api('/api/requests')).data || [];
     const open = mine.filter(r => ['delegate', 'pending', 'countersign'].includes(r.status)).length;
     view.append(h('div', { class: 'grid2' },
@@ -92,7 +94,7 @@
     const done = (ok, data, okText) => { say(box, ok ? okText : errText(data), ok ? 'ok' : 'bad'); box.classList.remove('hidden'); if (ok) { form.reset(); drawNav(); } };
     if (kind === 'leave') {
       const bal = (await api('/api/leave/balance')).data || [];
-      const sel = h('select', { id: 'lType', required: true }, ...bal.map(b => h('option', { value: b.code }, b.name + (b.left != null ? `（剩 ${hrs(b.left)} 小時）` : ''))));
+      const sel = h('select', { id: 'lType', required: true }, ...bal.map(b => h('option', { value: b.code }, b.name + (b.leftMin != null ? `（剩 ${hm(b.leftMin)}）` : ''))));
       const [dels, lset] = [(await api('/api/leave/delegates')).data || [], (await api('/api/leave/settings')).data || { delegateRequired: true }];
       const delSel = h('select', { id: 'lDelegate', required: !!lset.delegateRequired }, h('option', { value: '' }, lset.delegateRequired ? '請選一位同事' : '不指定（選填）'), ...dels.map(p => h('option', { value: p.id }, `${p.name}（${p.id}）`)));
       const needsReceipt = () => (bal.find(b => b.code === sel.value) || {}).receiptRequired;
@@ -100,22 +102,22 @@
       const showNote = () => receiptNote.classList.toggle('hidden', !needsReceipt()); sel.addEventListener('change', showNote); setTimeout(showNote, 0);
       const d1 = h('input', { id: 'lFrom', type: 'date', required: true, value: today() }), t1 = h('input', { id: 'lFromT', type: 'time', value: '08:00', required: true });
       const d2 = h('input', { id: 'lTo', type: 'date', required: true, value: today() }), t2 = h('input', { id: 'lToT', type: 'time', value: '17:00', required: true });
-      const hrsIn = h('input', { id: 'lHours', type: 'number', min: '0.5', step: '0.5', value: '8', required: true });
+      const hrsIn = h('input', { id: 'lHours', type: 'number', min: '0', step: '1', value: '8', required: true }), minIn = h('input', { id: 'lMinutes', type: 'number', min: '0', max: '59', step: '1', value: '0', required: true });
       const reason = h('textarea', { id: 'lReason', maxlength: '500' });
-      const quick = (t, a, b, n) => h('button', { type: 'button', class: 'ghost', onclick: () => { t1.value = a; t2.value = b; hrsIn.value = n; } }, t);
-      form.append(h('h2', {}, '請假申請'), h('div', { class: 'row' }, field('假別', sel, 'lType'), field('開始日期', d1, 'lFrom'), field('開始時間', t1, 'lFromT'), field('結束日期', d2, 'lTo'), field('結束時間', t2, 'lToT'), field('請假時數（0.5 小時為單位）', hrsIn, 'lHours')),
+      const quick = (t, a, b, n) => h('button', { type: 'button', class: 'ghost', onclick: () => { t1.value = a; t2.value = b; hrsIn.value = n; minIn.value = 0; } }, t);
+      form.append(h('h2', {}, '請假申請'), h('div', { class: 'row' }, field('假別', sel, 'lType'), field('開始日期', d1, 'lFrom'), field('開始時間', t1, 'lFromT'), field('結束日期', d2, 'lTo'), field('結束時間', t2, 'lToT'), field('請假時間：小時', hrsIn, 'lHours'), field('分鐘', minIn, 'lMinutes')),
         h('div', { class: 'btnrow' }, quick('全天 8 小時', '08:00', '17:00', 8), quick('上午 4 小時', '08:00', '12:00', 4), quick('下午 4 小時', '13:00', '17:00', 4)),
         field(lset.delegateRequired ? '職務代理人（必填，先請他確認，再送主管）' : '職務代理人（選填）', delSel, 'lDelegate'), receiptNote, field('事由', reason, 'lReason'), box, h('button', { type: 'submit' }, '送出申請'));
-      form.addEventListener('submit', async e => { e.preventDefault(); const { ok, data } = await post('/api/leave', { leaveType: sel.value, start: `${d1.value}T${t1.value}:00+08:00`, end: `${d2.value}T${t2.value}:00+08:00`, hours: +hrsIn.value, reason: reason.value, delegateId: delSel.value || undefined }); if (ok && data.receipt && data.receipt.required) { location.hash = '#/request/' + data.id + '?new=1'; return; } done(ok, data, '已送出：' + (data && data.no) + (ok && data.status === 'delegate' ? '，等職務代理人確認' : '，等待主管簽核')); });
+      form.addEventListener('submit', async e => { e.preventDefault(); const { ok, data } = await post('/api/leave', { leaveType: sel.value, start: `${d1.value}T${t1.value}:00+08:00`, end: `${d2.value}T${t2.value}:00+08:00`, minutes: (+hrsIn.value || 0) * 60 + (+minIn.value || 0), reason: reason.value, delegateId: delSel.value || undefined }); if (ok && data.receipt && data.receipt.required) { location.hash = '#/request/' + data.id + '?new=1'; return; } done(ok, data, '已送出：' + (data && data.no) + (ok && data.status === 'delegate' ? '，等職務代理人確認' : '，等待主管簽核')); });
     } else if (kind === 'overtime') {
       const d = h('input', { id: 'oDate', type: 'date', required: true, value: today() }), s = h('input', { id: 'oFrom', type: 'time', value: '17:00', required: true }), e2 = h('input', { id: 'oTo', type: 'time', value: '19:00', required: true });
-      const hrsIn = h('input', { id: 'oHours', type: 'number', min: '0.5', max: '12', step: '0.5', value: '2', required: true });
+      const hrsIn = h('input', { id: 'oHours', type: 'number', min: '0', max: '12', step: '1', value: '2', required: true }), minIn = h('input', { id: 'oMinutes', type: 'number', min: '0', max: '59', step: '1', value: '0', required: true });
       const comp = h('select', { id: 'oComp' }, h('option', { value: 'pay' }, '換加班費'), h('option', { value: 'comp' }, '換補休'));
       const reason = h('textarea', { id: 'oReason', maxlength: '500' });
-      const calc = () => { const [a, b] = s.value.split(':').map(Number), [c, dd] = e2.value.split(':').map(Number); const m = (c * 60 + dd) - (a * 60 + b); if (m > 0) hrsIn.value = Math.min(12, Math.floor(m / 30) / 2); };
+      const calc = () => { const [a, b] = s.value.split(':').map(Number), [c, dd] = e2.value.split(':').map(Number); const m = (c * 60 + dd) - (a * 60 + b); if (m > 0) { const t = Math.min(720, m); hrsIn.value = Math.floor(t / 60); minIn.value = t % 60; } };   // 起訖時間算到分鐘
       s.addEventListener('change', calc); e2.addEventListener('change', calc);
-      form.append(h('h2', {}, '加班申請'), h('div', { class: 'row' }, field('加班日期', d, 'oDate'), field('開始時間', s, 'oFrom'), field('結束時間', e2, 'oTo'), field('時數', hrsIn, 'oHours'), field('補償方式', comp, 'oComp')), field('事由', reason, 'oReason'), box, h('button', { type: 'submit' }, '送出申請'));
-      form.addEventListener('submit', async ev => { ev.preventDefault(); const { ok, data } = await post('/api/overtime', { workDate: d.value, startTime: s.value, endTime: e2.value, hours: +hrsIn.value, comp: comp.value, reason: reason.value }); done(ok, data, '已送出：' + (data && data.no)); });
+      form.append(h('h2', {}, '加班申請'), h('div', { class: 'row' }, field('加班日期', d, 'oDate'), field('開始時間', s, 'oFrom'), field('結束時間', e2, 'oTo'), field('加班時間：小時', hrsIn, 'oHours'), field('分鐘', minIn, 'oMinutes'), field('補償方式', comp, 'oComp')), field('事由', reason, 'oReason'), box, h('button', { type: 'submit' }, '送出申請'));
+      form.addEventListener('submit', async ev => { ev.preventDefault(); const { ok, data } = await post('/api/overtime', { workDate: d.value, startTime: s.value, endTime: e2.value, minutes: (+hrsIn.value || 0) * 60 + (+minIn.value || 0), comp: comp.value, reason: reason.value }); done(ok, data, '已送出：' + (data && data.no)); });
     } else {
       const d = h('input', { id: 'fDate', type: 'date', required: true, value: today() }), t = h('input', { id: 'fTime', type: 'time', required: true, value: '08:30' });
       const k = h('select', { id: 'fKind' }, h('option', { value: 'in' }, '上班'), h('option', { value: 'out' }, '下班'));
@@ -127,7 +129,7 @@
   }
 
   /* ---------- 單據清單與詳情 ---------- */
-  const summary = r => r.kind === 'leave' ? `${r.leave_type_name || r.leave_type}　${fmt(r.start_at)} ～ ${fmt(r.end_at)}（${hrs(r.hours)} 小時）` : r.kind === 'overtime' ? `${String(r.work_date).slice(0, 10)} ${String(r.start_time).slice(0, 5)}–${String(r.end_time).slice(0, 5)}（${hrs(r.hours)} 小時，${r.comp === 'comp' ? '換補休' : '換加班費'}）` : `${String(r.fix_date).slice(0, 10)} ${String(r.fix_time).slice(0, 5)} ${r.punch_kind === 'in' ? '上班' : '下班'}`;
+  const summary = r => r.kind === 'leave' ? `${r.leave_type_name || r.leave_type}　${fmt(r.start_at)} ～ ${fmt(r.end_at)}（${hm(r.minutes)}）` : r.kind === 'overtime' ? `${String(r.work_date).slice(0, 10)} ${String(r.start_time).slice(0, 5)}–${String(r.end_time).slice(0, 5)}（${hm(r.minutes)}，${r.comp === 'comp' ? '換補休' : '換加班費'}）` : `${String(r.fix_date).slice(0, 10)} ${String(r.fix_time).slice(0, 5)} ${r.punch_kind === 'in' ? '上班' : '下班'}`;
   const table = (rows, withEmp) => {
     const tb = h('tbody');
     rows.forEach(r => tb.append(h('tr', { class: 'click', tabindex: '0', onclick: () => { location.hash = '#/request/' + r.id; }, onkeydown: e => { if (e.key === 'Enter') location.hash = '#/request/' + r.id; } },

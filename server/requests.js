@@ -23,6 +23,15 @@ async function receiptInfo(q, row) {
   const days = Math.max(0, Math.round((new Date(taipei(new Date()).date) - new Date(taipei(new Date(row.filed_at)).date)) / 86400000));
   return { required: true, status: n ? 'provided' : 'pending', count: n, pendingDays: n ? 0 : days };
 }
+/** 請假與加班的時間長度：收 `minutes`（整數分鐘）或舊的 `hours`（小時，換算成分鐘後要剛好是整數分鐘）；回傳 { minutes } 或 { error }。不再要求半小時為單位（12/10）。 */
+function parseDuration(b) {
+  let m;
+  if (b.minutes !== undefined && b.minutes !== null && b.minutes !== '') m = Number(b.minutes);
+  else if (b.hours !== undefined && b.hours !== null && b.hours !== '') { const h = Number(b.hours); m = Math.round(h * 60); if (!Number.isFinite(h) || Math.abs(h * 60 - m) >= 0.01) return { error: 'bad_duration' }; }
+  else return { error: 'bad_duration' };
+  return Number.isInteger(m) && m > 0 && m <= 1e6 ? { minutes: m } : { error: 'bad_duration' };
+}
+const hoursOf = m => Math.round(m / 60 * 10000) / 10000;
 const keepUntil = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 5, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);
 
 /** 這個人現在可不可以處理這張單（依狀態決定是代理人關、主管關還是人資關） */
@@ -41,8 +50,8 @@ function requestsRouter({ db, audit }) {
 
   const load = async (q, id) => (await q(`SELECT r.*, e.manager_id, e.name AS emp_name, d.name AS delegate_name FROM requests r JOIN employees e ON e.id=r.emp_id LEFT JOIN employees d ON d.id=r.delegate_id WHERE r.id=$1`, [id])).rows[0];
   const detail = async (q, row) => {
-    const d = row.kind === 'leave' ? (await q('SELECT l.leave_type, t.name AS leave_type_name, l.start_at, l.end_at, l.hours FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0]
-      : row.kind === 'overtime' ? (await q('SELECT work_date, start_time, end_time, hours, comp FROM overtime_requests WHERE request_id=$1', [row.id])).rows[0]
+    const d = row.kind === 'leave' ? (await q('SELECT l.leave_type, t.name AS leave_type_name, l.start_at, l.end_at, l.hours, l.minutes FROM leave_requests l JOIN leave_types t ON t.code=l.leave_type WHERE l.request_id=$1', [row.id])).rows[0]
+      : row.kind === 'overtime' ? (await q('SELECT work_date, start_time, end_time, hours, minutes, comp FROM overtime_requests WHERE request_id=$1', [row.id])).rows[0]
         : (await q('SELECT fix_date, punch_kind, fix_time FROM punch_fix_requests WHERE request_id=$1', [row.id])).rows[0];
     return { no: display(row), id: +row.id, kind: row.kind, empId: row.emp_id, empName: row.emp_name, status: row.status, reason: row.reason, filedAt: row.filed_at, ...(row.kind === 'leave' ? { delegateId: row.delegate_id, delegateName: row.delegate_name } : {}), ...d, receipt: await receiptInfo(q, row) };
   };
@@ -88,10 +97,11 @@ function requestsRouter({ db, audit }) {
 
   /* ---- 請假 ---- */
   r.post('/leave', (req, res) => submit(req, res, 'leave', req.body || {}, async (me, b) => {
-    const start = new Date(b.start), end = new Date(b.end), hours = +b.hours;
+    const start = new Date(b.start), end = new Date(b.end), dur = parseDuration(b);
     if (isNaN(start) || isNaN(end) || end <= start) return { error: 'bad_period' };
-    if (!(hours > 0) || hours * 2 !== Math.trunc(hours * 2)) return { error: 'hours_must_be_positive_half_hours' };
-    if (hours > ((end - start) / 3600000)) return { error: 'hours_exceed_period' };
+    if (dur.error) return dur;
+    const minutes = dur.minutes;
+    if (minutes > (end - start) / 60000 + 1e-6) return { error: 'hours_exceed_period' };
     const t = (await db.query('SELECT code, designated_only, active FROM leave_types WHERE code=$1', [b.leaveType])).rows[0];
     if (!t || !t.active) return { error: 'unknown_leave_type' };
     if (t.designated_only) return { error: 'leave_type_for_designated_staff_only', code: 403 };
@@ -99,10 +109,10 @@ function requestsRouter({ db, audit }) {
     if (delegate.error) return delegate;
     const bal = await leaveBalance(db.query, me, t.code, start);
     const cap = (await db.query('SELECT quota_days, cap_scope FROM leave_types WHERE code=$1', [t.code])).rows[0];
-    if (cap.cap_scope === 'event' && cap.quota_days != null && hours > +cap.quota_days * 8) return { error: 'exceeds_per_event_limit', code: 422, extra: { limitHours: +cap.quota_days * 8 } };
-    if (bal.left != null && hours > bal.left) return { error: 'quota_exceeded', code: 422, extra: { left: bal.left, requested: hours } };
-    return { type: t.code, start, end, hours, delegate: delegate.id };
-  }, (q, id, v) => q('INSERT INTO leave_requests (request_id, leave_type, start_at, end_at, hours) VALUES ($1,$2,$3,$4,$5)', [id, v.type, v.start.toISOString(), v.end.toISOString(), v.hours])));
+    if (cap.cap_scope === 'event' && cap.quota_days != null && minutes > Math.round(+cap.quota_days * 8 * 60)) return { error: 'exceeds_per_event_limit', code: 422, extra: { limitHours: +cap.quota_days * 8, limitMinutes: Math.round(+cap.quota_days * 8 * 60) } };
+    if (bal.leftMin != null && minutes > bal.leftMin) return { error: 'quota_exceeded', code: 422, extra: { left: bal.left, requested: hoursOf(minutes), leftMin: bal.leftMin, requestedMin: minutes } };
+    return { type: t.code, start, end, minutes, delegate: delegate.id };
+  }, (q, id, v) => q('INSERT INTO leave_requests (request_id, leave_type, start_at, end_at, hours, minutes) VALUES ($1,$2,$3,$4,$5,$6)', [id, v.type, v.start.toISOString(), v.end.toISOString(), hoursOf(v.minutes), v.minutes])));
 
   r.get('/leave/balance', async (req, res) => {
     const me = (await db.query('SELECT id, hired_at FROM employees WHERE id=$1', [req.user.id])).rows[0], now = new Date();
@@ -114,17 +124,19 @@ function requestsRouter({ db, audit }) {
 
   /* ---- 加班 ---- */
   r.post('/overtime', (req, res) => submit(req, res, 'overtime', req.body || {}, async (me, b) => {
-    const hours = +b.hours;
+    const dur = parseDuration(b);
     if (!DATE.test(b.workDate || '') || !TIME.test(b.startTime || '') || !TIME.test(b.endTime || '')) return { error: 'bad_date_or_time' };
     if (!['pay', 'comp'].includes(b.comp)) return { error: 'comp_must_be_pay_or_comp' };
-    if (!(hours > 0 && hours <= 12) || hours * 2 !== Math.trunc(hours * 2)) return { error: 'hours_must_be_half_hours_up_to_12' };
+    if (dur.error) return dur;
+    const minutes = dur.minutes;
+    if (minutes > 720) return { error: 'overtime_over_12_hours' };
     const [sh, sm] = b.startTime.split(':').map(Number), [eh, em] = b.endTime.split(':').map(Number);
-    if ((eh * 60 + em) - (sh * 60 + sm) < hours * 60 - 0.001) return { error: 'hours_exceed_time_range' };
+    if ((eh * 60 + em) - (sh * 60 + sm) < minutes) return { error: 'hours_exceed_time_range' };
     const month = b.workDate.slice(0, 7);
-    const used = +(await db.query(`SELECT COALESCE(SUM(o.hours),0) AS h FROM overtime_requests o JOIN requests r ON r.id=o.request_id WHERE r.emp_id=$1 AND to_char(o.work_date,'YYYY-MM')=$2 AND r.status IN ('pending','countersign','approved')`, [me.id, month])).rows[0].h;
-    if (used + hours > OT_MONTH_CAP_H) return { error: 'monthly_overtime_cap', code: 422, extra: { cap: OT_MONTH_CAP_H, used } };
-    return { workDate: b.workDate, startTime: b.startTime, endTime: b.endTime, hours, comp: b.comp };
-  }, (q, id, v) => q('INSERT INTO overtime_requests (request_id, work_date, start_time, end_time, hours, comp) VALUES ($1,$2,$3,$4,$5,$6)', [id, v.workDate, v.startTime, v.endTime, v.hours, v.comp])));
+    const used = +(await db.query(`SELECT COALESCE(SUM(o.minutes),0) AS m FROM overtime_requests o JOIN requests r ON r.id=o.request_id WHERE r.emp_id=$1 AND to_char(o.work_date,'YYYY-MM')=$2 AND r.status IN ('pending','countersign','approved')`, [me.id, month])).rows[0].m;
+    if (used + minutes > OT_MONTH_CAP_H * 60) return { error: 'monthly_overtime_cap', code: 422, extra: { cap: OT_MONTH_CAP_H, used: hoursOf(used), usedMin: used, capMin: OT_MONTH_CAP_H * 60 } };
+    return { workDate: b.workDate, startTime: b.startTime, endTime: b.endTime, minutes, comp: b.comp };
+  }, (q, id, v) => q('INSERT INTO overtime_requests (request_id, work_date, start_time, end_time, hours, minutes, comp) VALUES ($1,$2,$3,$4,$5,$6,$7)', [id, v.workDate, v.startTime, v.endTime, hoursOf(v.minutes), v.minutes, v.comp])));
 
   /* ---- 補打卡 ---- */
   r.post('/punch-fix', (req, res) => submit(req, res, 'punch_fix', req.body || {}, async (me, b) => {
