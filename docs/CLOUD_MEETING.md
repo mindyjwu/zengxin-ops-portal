@@ -11,7 +11,8 @@
 
 **這是第一個要問清楚的事：新網站登入需要「公司網域的 Google 帳號」，是不是每位員工都要買一個 Workspace 授權？**
 - 目前登入的檢查是「Google 帳號屬於公司網域（`hd`）、而且 email 在員工名冊裡」。
-- 也許有比全員 Workspace 便宜的做法（例如 Google Cloud Identity，只有帳號、沒有信箱與雲端硬碟）。**我沒有查證它的方案、人數限制與價格，也沒有實測它登入時是否同樣帶網域資訊（`hd`）**，要請代理商書面回答，並在測試專案實測一次，才能決定。
+- 也許有比全員 Workspace 便宜的做法：Google Cloud Identity，只有帳號、沒有信箱與雲端硬碟。**12/11 查到的（來自 Google 官方頁面的搜尋摘要，我沒有逐頁開啟）**：免費版預設 50 個使用者名額，可免費申請提高；Premium 版另外計價，金額看合約，沒查到固定數字；Google 文件說登入憑證裡的 `hd` 欄位用來判斷帳號屬於 Workspace 或 Cloud Identity 組織，與目前網站的檢查方式一致。
+- **還沒查證**：免費版帳號登入時實際有沒有帶 `hd`（只看到一則論壇個案回報為空值，不能當結論）；名額能否提高到 300–2,000 人、有什麼條件；Premium 每人每月多少錢。要請代理商書面回答，並在測試專案用一個測試帳號實測一次，才能決定。
 - 員工目前多用個人 Gmail（10/14 紀錄）：個人 Gmail 不屬於公司網域，離職時公司收不回帳號，所以不建議直接用。
 
 ## 二、要在會議上決定的事（我的建議是起點，不是結論）
@@ -83,3 +84,4 @@
 - [Cloud Run 官方價格頁](https://cloud.google.com/run/pricing/?hl=zh-tw)
 - [Cloud Storage 官方價格頁](https://cloud.google.com/storage/pricing)
 - [Google Workspace 官方帳單說明](https://knowledge.workspace.google.com/admin/billing/compare-flexible-and-annual-fixed-term-payment-plans?hl=zh-tw)；[Lark 台灣價格整理](https://www.larksuite.com/zh_tw/blog/google-workspace-pricing)（NT$ 換算來源，非官方）
+- Cloud Identity（2026-12-11 搜尋摘要，未逐頁開啟）：[價格頁](https://cloud.google.com/identity/pricing)；[版本說明](https://cloud.google.com/identity/docs/editions)；[免費版說明](https://support.google.com/channelservices/answer/9398548?hl=en)；[OpenID Connect 參考（`hd` 欄位）](https://developers.google.com/identity/openid-connect/reference?hl=en)
