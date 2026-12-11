@@ -66,6 +66,23 @@ test.describe('Mobile worked time is shown as hours and minutes', () => {
   test('leave time shows days, hours and minutes without decimals (half an hour is 30 分)', async ({ page }) => {
     await page.goto(M);
     expect(await page.evaluate(() => [0, 0.5, 2.5, 4, 8, 8.5, 10, 10.5, 16, 40, -2.5].map(fmtDH))).toEqual(['0小時', '30分', '2小時30分', '4小時', '1天', '1天30分', '1天2小時', '1天2小時30分', '2天', '5天', '-2小時30分']);
-    await page.click('#tabs button[data-tab="leave"]'); await page.fill('#lvH', '2.5'); await expect(page.locator('#lvCalc')).toContainText('2小時30分'); await page.fill('#lvH', '10'); await expect(page.locator('#lvCalc')).toContainText('1天2小時');
+    await page.click('#tabs button[data-tab="leave"]'); await page.fill('#lvH', '2'); await page.fill('#lvM', '32'); await expect(page.locator('#lvCalc')).toContainText('2小時32分'); await page.fill('#lvM', '0'); await page.fill('#lvH', '10'); await expect(page.locator('#lvCalc')).toContainText('1天2小時');
+  });
+
+  test('leave form takes hours + minutes: 2 小時 32 分 is saved and listed, bad minutes and zero time are refused', async ({ page }) => {
+    await page.goto(M); await page.click('#tabs button[data-tab="leave"]');
+    await expect(page.locator('#lvM')).toBeVisible();
+    await page.fill('#lvFrom', '2026-10-20'); await page.fill('#lvTo', '2026-10-20'); await page.fill('#lvWhy', '回診');
+    await page.fill('#lvH', '2'); await page.fill('#lvM', '60'); await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('0–59');
+    await page.fill('#lvM', '30.5'); await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('整數');
+    await page.fill('#lvH', '0'); await page.fill('#lvM', '0'); await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('請填時數');
+    await page.fill('#lvH', '8'); await page.fill('#lvM', '1'); await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('上班時數');   // 8 小時 1 分 > 一天
+    await page.fill('#lvH', '2'); await page.fill('#lvM', '32'); await page.click('#lvForm .btn');
+    await expect(page.locator('.toast')).toContainText('請假已送出');
+    await expect(page.locator('#view')).toContainText('2小時32分'); await expect(page.locator('#view')).not.toContainText('2.5');
+    expect(await page.evaluate(() => Math.round(S.leave[S.leave.length - 1].hours * 60))).toBe(152);
+    await page.fill('#lvFrom', '2026-10-20'); await page.fill('#lvTo', '2026-10-20'); await page.fill('#lvWhy', '第二張');
+    await page.fill('#lvH', '5'); await page.fill('#lvM', '29'); await page.click('#lvForm .btn'); await expect(page.locator('#lvErr')).toContainText('已經有假單');   // 152 + 329 = 481 分 > 480
+    await page.fill('#lvM', '28'); await page.click('#lvForm .btn'); await expect(page.locator('.toast')).toContainText('請假已送出');                   // 剛好 480
   });
 });

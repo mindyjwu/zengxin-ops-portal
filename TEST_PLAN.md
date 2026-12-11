@@ -418,3 +418,5 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 - [ ] Backend (connected): if the database connection is lost while the site is running, requests return an error (500) and the site keeps serving once the database is back; the server process does not exit — *covered by `server-async-safe.test.js`*
 - [ ] Backend (connected) leave and overtime forms take 小時＋分鐘: 2 小時 32 分 is saved and shown as 2 小時 32 分; quota/balance show minutes; 13 hours of overtime is refused (`overtime_over_12_hours`); minutes above 59 or zero duration are refused (`bad_duration`) — *covered by `server-minutes.test.js` and `backend-minutes.e2e.test.js`*
+
+- [ ] Phone demo (`mobile.html`) 請假: two boxes 小時 and 分鐘; 2 小時 32 分 shows as “2小時32分” and is listed that way; minutes 60 or a decimal, or 0 小時 0 分, are refused; two requests on one day that add up to more than 8 小時 are refused to the minute (152 + 329 = 481 分 refused, 152 + 328 allowed) — *covered by `mobile-hours.e2e.test.js`*

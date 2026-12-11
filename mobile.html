@@ -350,7 +350,7 @@ function vLeave(){
   <section class="card"><h2>請假申請</h2><form id="lvForm" novalidate>
     <label for="lvType">假別</label><select id="lvType">${LEAVE_TYPES.map(t=>`<option>${t}</option>`).join('')}</select>
     <div class="grid2"><div><label for="lvFrom">從</label><input type="date" id="lvFrom" value="${todayStr()}"></div><div><label for="lvTo">到</label><input type="date" id="lvTo" value="${todayStr()}"></div></div>
-    <label for="lvH">時數（小時，1 天 = ${WORK_DAY_H} 小時）</label><input type="number" id="lvH" inputmode="decimal" min="0.5" step="0.5" value="8"><div class="muted" id="lvCalc" aria-live="polite">＝ ${fmtDH(8)}</div>
+    <label for="lvH">時數（1 天 = ${WORK_DAY_H} 小時）</label><div class="grid2"><div><input type="number" id="lvH" inputmode="numeric" min="0" step="1" value="8" aria-label="小時"><div class="muted">小時</div></div><div><input type="number" id="lvM" inputmode="numeric" min="0" max="59" step="1" value="0" aria-label="分鐘"><div class="muted">分鐘（0–59）</div></div></div><div class="muted" id="lvCalc" aria-live="polite">＝ ${fmtDH(8)}</div>
     <label for="lvWhy">事由</label><textarea id="lvWhy" lang="zh-Hant" placeholder="例如：回診"></textarea>
     <div class="err" id="lvErr" role="alert">${esc(S.err)}</div><button class="btn" type="submit">送出請假</button></form></section>
   <section class="card"><h2>我的請假</h2>${[...mine,...seed].map((l,i)=>`<div class="row"><div class="l"><b>${esc(l.type)}</b> ${esc(l.from.slice(5).replace('-','/'))}${l.to!==l.from?'–'+esc(l.to.slice(5).replace('-','/')):''}・${fmtDH(l.hours)}<div class="muted">${esc(l.reason)}</div></div>
@@ -471,7 +471,7 @@ function bind(){
     if(err){ S.err=err; document.getElementById('fxErr').textContent=err; return; }
     S.fix.push({date:pd,kind:pk,time:val('fxTime'),reason:val('fxWhy').trim(),status:'待簽核'}); S.err=''; save(); render(); toast('補刷卡已送出，等主管簽核'); };
   const fxp=document.getElementById('fxPick'); if(fxp) fxp.onchange=()=>{ const o=fxp.value==='other'; document.getElementById('fxOther').hidden=!o; if(!o){ const t=fxp.selectedOptions[0].dataset.t; if(t) document.getElementById('fxTime').value=t; } };
-  const lvh=document.getElementById('lvH'); if(lvh) lvh.oninput=()=>{ const c=document.getElementById('lvCalc'); if(c) c.textContent='＝ '+fmtDH(parseFloat(lvh.value)||0); };   // 只改文字，不重畫，避免打斷輸入
+  const lvh=document.getElementById('lvH'), lvm=document.getElementById('lvM'); const lvCalc=()=>{ const c=document.getElementById('lvCalc'); if(c) c.textContent='＝ '+fmtDH((parseInt(lvh.value,10)||0)+(parseInt(lvm.value,10)||0)/60); }; if(lvh) lvh.oninput=lvCalc; if(lvm) lvm.oninput=lvCalc;   // 只改文字，不重畫，避免打斷輸入
   document.querySelectorAll('[data-bk]').forEach(b=>b.onclick=()=>{ S.bizKind=b.dataset.bk; S.err=''; render(); });
   document.querySelectorAll('[data-bizwd]').forEach(b=>b.onclick=()=>{ const r=S.biz.find(x=>x.id===b.dataset.bizwd); if(r&&r.status==='pending'){ r.status='withdrawn'; save(); render(); toast(r.id+' 已抽單'); } });
   document.querySelectorAll('[data-bizclose]').forEach(b=>b.onclick=()=>{ const r=S.biz.find(x=>x.id===b.dataset.bizclose); if(r&&r.status==='approved'){ r.status='closed'; save(); render(); toast(r.id+' 已結案'); } });
@@ -485,13 +485,13 @@ function bind(){
     const n=Math.max(0,...S.biz.map(r=>+String(r.id).slice(1)||0))+1; delete f.amount;
     S.biz.push({id:'Q'+n,kind,filed:todayStr(),amount,f,steps:BIZ_CHAIN.map(r=>({role:r,st:'wait'})),status:'pending'}); S.err=''; save(); render(); toast(`${K.zh}已送出，等主管簽核`); };
   const lvf=document.getElementById('lvForm'); if(lvf) lvf.onsubmit=e=>{ e.preventDefault();
-    const h=parseFloat(val('lvH')), from=val('lvFrom'), to=val('lvTo'), days=from&&to&&to>=from?weekdaysIn(from,to):[];
-    let err=need(val('lvWhy'),'請填寫事由')||(to<from?'結束日期不能早於開始日期':'')||(!(h>0)?'請填時數':'')||(h>0&&Math.round(h*2)!==h*2?'時數最小單位是 0.5 小時':'');
+    const hh=Number(val('lvH')||0), mm=Number(val('lvM')||0), badHM=!Number.isInteger(hh)||!Number.isInteger(mm)||hh<0||mm<0||mm>59, h=badHM?0:hh+mm/60, from=val('lvFrom'), to=val('lvTo'), days=from&&to&&to>=from?weekdaysIn(from,to):[];
+    let err=need(val('lvWhy'),'請填寫事由')||(to<from?'結束日期不能早於開始日期':'')||(badHM?'小時與分鐘要填整數，分鐘是 0–59':'')||(!(h>0)?'請填時數':'');
     if(!err&&!days.length) err='選的日期都是休息日（週六、週日），不用請假';
-    if(!err&&h>days.length*WORK_DAY_H) err=`時數超過這段期間的上班時數（${days.length} 個上班日 × ${WORK_DAY_H} 小時 = ${days.length*WORK_DAY_H} 小時）`;
+    if(!err&&Math.round(h*60)>days.length*WORK_DAY_H*60) err=`時數超過這段期間的上班時數（${days.length} 個上班日 × ${WORK_DAY_H} 小時 = ${days.length*WORK_DAY_H} 小時）`;
     if(!err){                                              // 同一天已經請的假加上這張，不能超過一天 8 小時（已撤回的不算）
       const load={}; S.leave.filter(l=>l.status!=='已撤回').forEach(l=>{ const ds=weekdaysIn(l.from,l.to); ds.forEach(d=>{ load[d]=(load[d]||0)+l.hours/ds.length; }); });
-      const over=days.find(d=>(load[d]||0)+h/days.length>WORK_DAY_H+0.001);
+      const over=days.find(d=>(load[d]||0)+h/days.length>WORK_DAY_H+0.0001);
       if(over) err=`${over.slice(5).replace('-','/')} 已經有假單，加起來超過一天 ${WORK_DAY_H} 小時；要改請先把那張撤回`;
     }
     if(err){ S.err=err; document.getElementById('lvErr').textContent=err; return; }
