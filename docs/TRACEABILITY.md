@@ -18,7 +18,7 @@
 | 8 | 牛津（實薪制）計薪邏輯待優化 | 等同事 | 無 | 無 | 對方會寄現行做法 |
 | 9 | 年終獎金（已進入審核，權限待測） | 等同事 | 有紀錄在 `payroll-open-items.html` | `payroll-open-items.e2e.test.js` | 固定格式要同事提供 |
 | 10 | 人保沒有 API，維持 Excel 匯入；降低改版維護成本 | 部分 | 匯入已有（`server/svc.js`、`web/svc-parse.js`） | `server-svc.test.js`、`server-hourly-svc.test.js` | 「快速更新對照表」畫面**沒做**；我在同事信件第 9 點問了需不需要，「服務數」算人數還是次數也在等答覆 |
-| 11 | Google Cloud：自行申請還是透過代理商、先有網域與帳號 | 部分 | 文件齊全：`CLOUD_MEETING.md`、`LAUNCH_PLAN.md`、`LOGIN_AND_VIEWS.md`、`RESELLER_EMAIL.md`；程式準備：模組開關、登入限流、告警腳本、防當機 | `server-modules.test.js`、`backend-modules.e2e.test.js`、`server-login-limit.test.js`、`gcp-monitoring.test.js`、`gcp-scripts.test.js`、`server-async-safe.test.js` | **雲端本身一個字節都還沒建、沒部署**，所有雲端相關的東西都沒有真實測過。Cloud Identity 能不能取代全員 Workspace 還沒查證（`hd` 欄位是否帶出） |
+| 11 | Google Cloud：自行申請還是透過代理商、先有網域與帳號 | 部分 | 文件齊全：`CLOUD_MEETING.md`、`LAUNCH_PLAN.md`、`LOGIN_AND_VIEWS.md`、`RESELLER_EMAIL.md`；程式準備：模組開關、登入限流、告警腳本、防當機 | `server-modules.test.js`、`backend-modules.e2e.test.js`、`server-login-limit.test.js`、`gcp-monitoring.test.js`、`gcp-scripts.test.js`、`server-async-safe.test.js` | **雲端本身還沒建、沒部署**，所有雲端相關的東西都沒有真實測過。Cloud Identity 能不能取代全員 Workspace 還沒查證（`hd` 欄位是否帶出） |
 | 12 | 入口網站上線後整合登入，員工要有帳號才能存取 | 部分 | `server/auth.js`、`web/login.js`（Google 登入、公司網域、員工名冊、8 小時） | `server.test.js`、`rbac.test.js`、`role-views.test.js`（用假的 Google 驗證） | **真正的 Google 登入從沒跑過** |
 | 13 | 積分系統（衛福部）暫緩 | 不用做 | — | — | — |
 | 14 | 員編規則（沿用或重做）上次沒結論 | 等同事 | 無 | 無 | 同事信件第 7、8 點 |
