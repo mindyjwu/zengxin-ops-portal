@@ -6253,29 +6253,29 @@ function generateAttendanceReport(month){
   const units=activeUnitIds();
   const list=STAFF.filter(s=>units.includes(s.unit) && onRoster(s,month));
   const [y,m]=month.split('-').map(Number);
-  const rows=[['員工編號','姓名','職稱','公司','部門','出勤率%','正常','遲到','請假(天)','未打卡','請假時數','加班時數(核准)','補打卡次數','工作日誌時數']];
+  const rows=[['員工編號','姓名','職稱','公司','部門','出勤率%','正常','遲到','請假(天)','未打卡','請假時數','請假分鐘','加班時數(核准)','加班分鐘','補打卡次數','工作日誌時數']];   // 時數四捨五入到 0.1，「分鐘」欄是精確值（總分鐘數）
   list.forEach(e=>{
     const sum=attSummary(e.id,y,m);
     const logged=(state.myHoursLog||{entries:[]}).entries.filter(x=>x.empId===e.id&&x.date.startsWith(month));
     const loggedHours=logged.reduce((s,x)=>s+(parseFloat(x.hours)||0),0);
     const fixes=PUNCH_FIX.filter(f=>f.emp===e.id&&f.status==='approved'&&f.date.startsWith(month)).length;
     rows.push([e.id, empName(e.id), TITLES[e.title].zh, unit(e.unit).zh, DEPTS[e.dept].zh, sum.rate, sum.present, sum.late, sum.leave, sum.miss,
-      fmtH(monthLeaveH(e.id,month)), fmtH(monthOTH(e.id,month)), fixes, fmtH(loggedHours)]);
+      fmtH(monthLeaveH(e.id,month)), Math.round(monthLeaveH(e.id,month)*60), fmtH(monthOTH(e.id,month)), Math.round(monthOTH(e.id,month)*60), fixes, fmtH(loggedHours)]);
   });
   return toCSV(rows);
 }
 function generateLeaveReport(month){
   const units=activeUnitIds();
   const inScope=x=>units.includes(person(x.emp).unit);
-  const rows=[['單號','類型','員工編號','姓名','職稱','項目','開始','結束','時數','折合天數','狀態','申請日','備註']];
+  const rows=[['單號','類型','員工編號','姓名','職稱','項目','開始','結束','時數','分鐘','折合天數','狀態','申請日','備註']];   // 時數四捨五入到 0.1；「分鐘」欄是精確值（總分鐘數）
   LEAVE.filter(l=>inScope(l)&&l.from.startsWith(month)).sort((a,b)=>a.from.localeCompare(b.from)).forEach(l=>{
-    rows.push([l.id,'請假',l.emp,empName(l.emp),person(l.emp).zh,LEAVE_TYPES[l.type].zh,`${l.from} ${l.fromT}`,`${l.to} ${l.toT}`,fmtH(l.hours),hToDays(l.hours),LEAVE_STATUS[l.status].zh,l.filed,l.note?l.note.zh:'']);
+    rows.push([l.id,'請假',l.emp,empName(l.emp),person(l.emp).zh,LEAVE_TYPES[l.type].zh,`${l.from} ${l.fromT}`,`${l.to} ${l.toT}`,fmtH(l.hours),Math.round(l.hours*60),hToDays(l.hours),LEAVE_STATUS[l.status].zh,l.filed,l.note?l.note.zh:'']);
   });
   OT_REQ.filter(o=>inScope(o)&&o.date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(o=>{
-    rows.push([o.id,'加班',o.emp,empName(o.emp),person(o.emp).zh,OT_COMP[o.comp].zh,`${o.date} ${o.start}`,`${o.date} ${o.end}`,fmtH(o.hours),'',LEAVE_STATUS[o.status].zh,o.filed,o.note?o.note.zh:'']);
+    rows.push([o.id,'加班',o.emp,empName(o.emp),person(o.emp).zh,OT_COMP[o.comp].zh,`${o.date} ${o.start}`,`${o.date} ${o.end}`,fmtH(o.hours),Math.round(o.hours*60),'',LEAVE_STATUS[o.status].zh,o.filed,o.note?o.note.zh:'']);
   });
   PUNCH_FIX.filter(f=>inScope(f)&&f.date.startsWith(month)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(f=>{
-    rows.push([f.id,'補打卡',f.emp,empName(f.emp),person(f.emp).zh,PUNCH_KIND[f.kind].zh,`${f.date} ${f.time}`,'','','',LEAVE_STATUS[f.status].zh,f.filed,f.note?f.note.zh:'']);
+    rows.push([f.id,'補打卡',f.emp,empName(f.emp),person(f.emp).zh,PUNCH_KIND[f.kind].zh,`${f.date} ${f.time}`,'','','','',LEAVE_STATUS[f.status].zh,f.filed,f.note?f.note.zh:'']);
   });
   return toCSV(rows);
 }
@@ -6389,7 +6389,7 @@ function viewReports(){
         </div>
         <div style="border:1px solid var(--line);border-radius:6px;padding:12px;display:grid;gap:6px">
           <div style="font-weight:500">差勤申請報表</div>
-          <div style="font-size:12px;color:var(--ink-3)">請假（以小時計，含折合天數）、加班、補打卡申請與審核狀態。</div>
+          <div style="font-size:12px;color:var(--ink-3)">請假（以小時計，含折合天數與精確的分鐘數）、加班、補打卡申請與審核狀態。</div>
           <button class="btn mini" data-export="leave">下載報表</button>
         </div>
         <div style="border:1px solid var(--line);border-radius:6px;padding:12px;display:grid;gap:6px">
