@@ -617,28 +617,49 @@ test.describe('My Hours', () => {
     await expect(row.locator('td.num')).toHaveText('4小時');
   });
 
+  test('overtime is to the minute: 18:00–20:32 is 2小時32分 in the form, the month counter, the request list and the report; the time boxes accept single minutes', async ({ page }) => {
+    await openPortal(page);
+    await go(page, 'hr', 'mylog');
+    await page.click('[data-mytab="ot"]');
+    expect(await page.locator('#otForm input[name="start"]').getAttribute('step')).toBe('60');
+    await page.fill('#otForm input[name="start"]', '18:00'); await page.fill('#otForm input[name="end"]', '20:32');
+    await expect(page.locator('#otCalc')).toHaveText('2小時32分');
+    await page.fill('#otForm textarea[name="reason"]', '分鐘測試');
+    await page.click('#otForm button[type="submit"]');
+    await expect(page.locator('.toast')).toContainText('2小時32分');
+    const row = requestRow(page, 'OT33');
+    await expect(row.locator('td.num')).toHaveText('2小時32分');
+    await expect(row).not.toContainText('2.5');
+    const r = await page.evaluate(() => ({ f: [0, 0.5, 2, 2.5333, 11.9833, 12].map(fmtHM), seconds: Math.round(spanHours('18:00', '20:32') * 60) }));
+    expect(r.f).toEqual(['0小時', '30分', '2小時', '2小時32分', '11小時59分', '12小時']);
+    expect(r.seconds).toBe(152);
+  });
+
   test('overtime hours compute, including across midnight', async ({ page }) => {
     await openPortal(page);
     await go(page, 'hr', 'mylog');
     await page.click('[data-mytab="ot"]');
     const calc = page.locator('#otCalc');
-    await expect(calc).toContainText('2 小時');             // default 17:00–19:00
+    await expect(calc).toHaveText('2小時');             // default 17:00–19:00
 
     await page.fill('#otForm input[name="end"]', '20:30');
-    await expect(calc).toContainText('3.5 小時');
+    await expect(calc).toHaveText('3小時30分');
+    await page.fill('#otForm input[name="end"]', '20:32'); await expect(calc).toHaveText('3小時32分');   // 精確到分鐘，不進位到半小時
+    await page.fill('#otForm input[name="end"]', '17:45'); await expect(calc).toHaveText('45分');
+    await page.fill('#otForm input[name="end"]', '20:30');
 
     await page.fill('#otForm input[name="start"]', '22:00');
     await page.fill('#otForm input[name="end"]', '02:00');
-    await expect(calc).toContainText('4 小時');
+    await expect(calc).toHaveText('4小時');
 
     await page.fill('#otForm textarea[name="reason"]', '夜間支援');
     await page.click('#otForm button[type="submit"]');
     const row = requestRow(page, 'OT33');
-    await expect(row.locator('td.num')).toHaveText('4');          // 加班仍以小時顯示
+    await expect(row.locator('td.num')).toHaveText('4小時');          // 加班以小時＋分鐘顯示（12/11）
     await expect(page.locator('[data-dform="track"]')).toHaveAttribute('aria-current', 'true');   // 送出後跳到表單追蹤
     await go(page, 'hr', 'mylog');
     await page.click('[data-mytab="clock"]');
-    await expect(page.locator('.tile').filter({ hasText: '本月加班' }).locator('.v')).toHaveText('4');
+    await expect(page.locator('.tile').filter({ hasText: '本月加班' }).locator('.v')).toHaveText('4小時');
   });
 
   test('balance tab reflects entitlement, used and pending hours', async ({ page }) => {
@@ -5117,7 +5138,7 @@ test.describe('employee journeys: forms are safe and easy to fill in', () => {
     await ot(page, '2026-09-02', '17:00', '19:00'); await expect(page.locator('.toast').last()).toContainText('加班申請已送出');
     await ot(page, '2026-09-02', '18:00', '20:00'); expect(await toastText(page)).toContain('時段重疊');
     await ot(page, '2026-09-02', '19:00', '20:00'); expect(await toastText(page)).toContain('加班申請已送出');
-    await ot(page, '2026-09-03', '22:00', '02:00'); expect(await toastText(page)).toContain('4 小時');     // 跨夜算 4 小時
+    await ot(page, '2026-09-03', '22:00', '02:00'); expect(await toastText(page)).toContain('4小時');     // 跨夜算 4 小時
     await ot(page, '2026-09-03', '23:00', '01:00'); expect(await toastText(page)).toContain('時段重疊');    // 跨夜也會重疊
     const n = (await counts(page)).ot;
     await form(page, 'ot'); await page.evaluate(() => document.querySelector('#otForm [name=date]').removeAttribute('max'));   // 繞過瀏覽器的日期上限，測程式自己的檢查

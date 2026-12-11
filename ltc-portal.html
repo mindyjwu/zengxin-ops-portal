@@ -778,6 +778,12 @@ function spanHours(start, end){
 }
 const fmtH = h => (Math.round(h*10)/10).toString();
 const hToDays = h => fmtH(h/WORK_DAY_H);
+/* 加班等「純小時」的顯示：小時＋分鐘，精確到分鐘，不寫小數（例：2.5333 → 2小時32分；0.75 → 45分；3 → 3小時） */
+function fmtHM(h){
+  const t=Math.round((+h||0)*60), hr=Math.floor(t/60), mn=t%60, zh=state.lang==='zh';
+  if(!t) return zh ? '0小時' : '0h';
+  return zh ? (hr?hr+'小時':'')+(mn?mn+'分':'') : [hr?hr+'h':'',mn?mn+'m':''].filter(Boolean).join(' ');
+}
 /* 請假與出勤的時數顯示：天數＋小時合併（1 天 = WORK_DAY_H 小時），不用小數天。
    例：10 小時 →「1天2小時」、4 小時 →「4小時」、16 小時 →「2天」、10.5 小時 →「1天2小時30分」（精確到分鐘，不寫小數）。 */
 function fmtDH(h){
@@ -3023,7 +3029,7 @@ function viewMyHours(){
     <div class="tiles">
       <div class="tile"><span class="k">${esc(both('本月出勤工時','Hours worked this month'))}</span><span class="v">${fmtH(workedH)}</span><span class="d">${esc(both('小時','hours'))}</span></div>
       <div class="tile"><span class="k">${esc(both('本月請假','Leave this month'))}</span><span class="v">${fmtDH(leaveH)}</span><span class="d">${esc(both('已核准的假','approved leave'))}</span></div>
-      <div class="tile"><span class="k">${esc(both('本月加班','Overtime this month'))}</span><span class="v">${fmtH(otH)}</span>
+      <div class="tile"><span class="k">${esc(both('本月加班','Overtime this month'))}</span><span class="v">${fmtHM(otH)}</span>
         <span class="d">${esc(both('上限 '+OT_MONTH_CAP_H+' 小時','cap '+OT_MONTH_CAP_H+' h'))}</span>
         <div class="bar" style="margin-top:6px"><i class="${otH>OT_MONTH_CAP_H*0.8?'warn':''}" style="width:${Math.min(100,otH/OT_MONTH_CAP_H*100)}%"></i></div></div>
       <div class="tile"><span class="k">${esc(both('審核中申請','Requests in review'))}</span><span class="v">${pend}</span><span class="d">${esc(both('件','requests'))}</span></div>
@@ -3150,12 +3156,12 @@ function myOT(){
   return `
   <section class="card">
     <div class="card-h"><h2>${esc(both('加班申請','Overtime request'))}</h2>
-      <span class="en">${esc(both('本月已申請 '+fmtH(used)+' / '+OT_MONTH_CAP_H+' 小時','This month '+fmtH(used)+' / '+OT_MONTH_CAP_H+' h'))}</span></div>
+      <span class="en">${esc(both('本月已申請 '+fmtHM(used)+' / '+OT_MONTH_CAP_H+' 小時','This month '+fmtHM(used)+' / '+OT_MONTH_CAP_H+' h'))}</span></div>
     <form id="otForm" class="card-b frm" data-used="${used}">
       <div class="row">
         <div><label>${esc(both('加班日期','Date'))}</label><input type="date" name="date" value="${state.otDate||ymd(TODAY)}" max="${ymd(TODAY)}" required></div>
-        <div><label>${esc(both('開始時間','Start'))}</label><input type="time" name="start" value="${SHIFT.end}" step="1800" required></div>
-        <div><label>${esc(both('結束時間','End'))}</label><input type="time" name="end" value="19:00" step="1800" required></div>
+        <div><label>${esc(both('開始時間','Start'))}</label><input type="time" name="start" value="${SHIFT.end}" step="60" required></div>
+        <div><label>${esc(both('結束時間','End'))}</label><input type="time" name="end" value="19:00" step="60" required></div>
         <div><label>${esc(both('加班時數','Hours'))}</label><div class="calc" id="otCalc"></div></div>
       </div>
       <div class="row">
@@ -3363,7 +3369,7 @@ BINDERS['hr:mylog']=function(){
       const h=spanHours(of.start.value, of.end.value), el=document.getElementById('otCalc');
       const over=used+h>OT_MONTH_CAP_H;
       el.className='calc'+(h<=0||over?' bad':'');
-      el.textContent=both(fmtH(h)+' 小時', fmtH(h)+' h')+(over?both(' · 超過每月上限',' · over monthly cap'):'');
+      el.textContent=fmtHM(h)+(over?both(' · 超過每月上限',' · over monthly cap'):'');
       return {h,over};
     };
     of.oninput=calc; calc();
@@ -3378,7 +3384,7 @@ BINDERS['hr:mylog']=function(){
       const r={id:nextId('OT',OT_REQ), emp:u.id, date:fd.get('date'), start:fd.get('start'), end:fd.get('end'), hours:h,
         comp:fd.get('comp'), filed:ymd(TODAY), status:'pending', note:{zh:fd.get('reason'),en:fd.get('reason')}};
       OT_REQ.push(r); state.otDate=null;
-      toast(both(r.id+' 加班申請已送出 '+fmtH(h)+' 小時', r.id+' overtime submitted: '+fmtH(h)+' h')); goTrack();
+      toast(both(r.id+' 加班申請已送出 '+fmtHM(h), r.id+' overtime submitted: '+fmtHM(h))); goTrack();
     };
   }
 
@@ -3510,7 +3516,7 @@ function trackTable(list, withdraw=true){
       <th>${bi('時數','Hours')}</th><th>${bi('申請日','Filed')}</th><th>${bi('狀態','Status')}</th>${withdraw?'<th></th>':''}</tr></thead>
     <tbody>${list.map(x=>{ const q=reqInfo(x); return `<tr>
       <td class="mono">${x.id}</td><td>${esc(both(q.form.zh,q.form.en))}</td><td style="white-space:normal">${esc(q.what)}</td>
-      <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtH(q.h)}</td>
+      <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtHM(q.h)}</td>
       <td class="mono">${x.filed}</td><td>${trkChip(x)}</td>
       ${withdraw?`<td>${OPEN_ST.includes(x.status)&&x.emp===me().id?`<button class="btn ghost mini" data-withdraw="${x.id}">${esc(both('抽單','Withdraw'))}</button>`:''}</td>`:''}
     </tr>`; }).join('')}</tbody></table></div>`;
@@ -3729,8 +3735,8 @@ function deskPreOT(){
     <form id="preotForm" class="card-b frm">
       <div class="row">
         <div><label>${esc(both('預計加班日期','Date'))}</label><input type="date" name="date" value="${d}" min="${ymd(TODAY)}" required></div>
-        <div><label>${esc(both('開始時間','Start'))}</label><input type="time" name="start" value="${SHIFT.end}" step="1800" required></div>
-        <div><label>${esc(both('結束時間','End'))}</label><input type="time" name="end" value="19:00" step="1800" required></div>
+        <div><label>${esc(both('開始時間','Start'))}</label><input type="time" name="start" value="${SHIFT.end}" step="60" required></div>
+        <div><label>${esc(both('結束時間','End'))}</label><input type="time" name="end" value="19:00" step="60" required></div>
         <div><label>${esc(both('預計時數','Hours'))}</label><div class="calc" id="preotCalc"></div></div>
       </div>
       <div><label>${esc(both('事由','Reason'))}</label><textarea name="reason" required></textarea></div>
@@ -3817,7 +3823,7 @@ function deskSign(){
         <td><input type="checkbox" class="signpick" data-id="${x.id}" aria-label="${esc(x.id)}"></td>
         <td class="mono">${x.id}</td><td>${esc(empName(p.id))} <span class="muted" style="font-size:11px">${esc(L(TITLES[p.title]))}</span></td>
         <td>${esc(both(q.form.zh,q.form.en))}</td><td style="white-space:normal">${esc(q.what)}</td>
-        <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtH(q.h)}</td><td>${statusChip(x.status)}</td>
+        <td class="mono" style="font-size:12px">${esc(q.when)}</td><td class="num">${q.h==null?'—':LEAVE.includes(x)?fmtDH(q.h):fmtHM(q.h)}</td><td>${statusChip(x.status)}</td>
         <td class="muted" style="white-space:normal;max-width:200px">${esc(L(x.note)||'—')}${fileChips(x)}</td>
         <td style="display:flex;gap:6px">${deskAction(x)}</td></tr>`; }).join('')}</tbody></table></div>
       <div class="legend">${esc(both('與「人事系統 › 請假審核」同一流程：主管核准 → 人資複核 → 生效。','Same flow as HR › Leave approvals: director approves → HR countersigns → effective.'))}</div>`
@@ -3880,14 +3886,14 @@ BINDERS['desk:forms']=function(){
   const pf=document.getElementById('preotForm');
   if(pf){
     const calc=()=>{ const h=spanHours(pf.start.value, pf.end.value), el=document.getElementById('preotCalc');
-      el.className='calc'+(h<=0?' bad':''); el.textContent=both(fmtH(h)+' 小時', fmtH(h)+' h'); return h; };
+      el.className='calc'+(h<=0?' bad':''); el.textContent=fmtHM(h); return h; };
     pf.oninput=calc; calc();
     pf.onsubmit=e=>{ e.preventDefault(); const h=calc();
       if(h<=0){ toast(both('加班時數需大於 0','Overtime must be greater than 0')); return; }
       const pc=preotClash(u.id, pf.date.value, pf.start.value, pf.end.value);
       if(pc){ toast(both('和預先加班單 '+pc.id+'（'+pc.date+' '+pc.fromT+'–'+pc.toT+'）時段重疊；要改請先把那張抽單','Overlaps pre-approval '+pc.id+' ('+pc.date+' '+pc.fromT+'–'+pc.toT+'); withdraw that one first')); return; }
       const r=deskNewForm('preot',{date:pf.date.value, fromT:pf.start.value, toT:pf.end.value, hours:h,
-        what:{zh:'預計加班 '+fmtH(h)+' 小時',en:'Planned overtime '+fmtH(h)+' h'}, note:{zh:pf.reason.value,en:pf.reason.value}});
+        what:{zh:'預計加班 '+fmtHM(h),en:'Planned overtime '+fmtHM(h)}, note:{zh:pf.reason.value,en:pf.reason.value}});
       done(r,'預先加班單已送出','pre-approval submitted');
     };
   }
@@ -3954,7 +3960,7 @@ function dqAtt(){
     <div class="tiles">
       <div class="tile"><span class="k">${esc(both('出勤工時','Hours worked'))}</span><span class="v">${fmtH(worked)}</span><span class="d">${esc(both('小時','hours'))}</span></div>
       <div class="tile"><span class="k">${esc(both('請假','Leave'))}</span><span class="v">${fmtH(lv)}</span><span class="d">${esc(both('小時（已核准）','hours (approved)'))}</span></div>
-      <div class="tile"><span class="k">${esc(both('加班','Overtime'))}</span><span class="v">${fmtH(ot)}</span><span class="d">${esc(both('小時（已核准）','hours (approved)'))}</span></div>
+      <div class="tile"><span class="k">${esc(both('加班','Overtime'))}</span><span class="v">${fmtHM(ot)}</span><span class="d">${esc(both('已核准','approved'))}</span></div>
       <div class="tile"><span class="k">${esc(both('出勤異常','Exceptions'))}</span><span class="v">${bad}</span><span class="d">${esc(both('天','days'))}</span></div>
     </div>
     <section class="card"><div class="card-h"><h2>${esc(both('出勤紀錄','Attendance'))}</h2><span class="en mono">${mon}</span></div>
@@ -4093,7 +4099,7 @@ function dqSubAtt(){
       <tbody>${subs.map(s=>{ const c=attSummary(s.id,y,m); return `<tr>
         <td>${esc(empName(s.id))} <span class="muted" style="font-size:11px">${esc(L(TITLES[s.title]))} · ${s.id}</span></td>
         <td class="num">${c.present+c.late}</td><td class="num">${c.late||'—'}</td><td class="num">${c.leave||'—'}</td>
-        <td class="num">${c.miss?`<span class="chip crit">${c.miss}</span>`:'—'}</td><td class="num">${c.ot?fmtH(c.ot):'—'}</td></tr>`; }).join('')}</tbody>
+        <td class="num">${c.miss?`<span class="chip crit">${c.miss}</span>`:'—'}</td><td class="num">${c.ot?fmtHM(c.ot):'—'}</td></tr>`; }).join('')}</tbody>
     </table></div></section>`;
 }
 function dqSubPerf(){
@@ -4679,7 +4685,7 @@ function viewLeave(){
       <div class="tile"><span class="k">${esc(both('待主管簽核','Awaiting director'))}</span><span class="v">${pend}</span><span class="d">${esc(both('件','requests'))}</span></div>
       <div class="tile"><span class="k">${esc(both('待人資複核','Awaiting HR'))}</span><span class="v">${cs}</span><span class="d">${esc(both('件','requests'))}</span></div>
       <div class="tile"><span class="k">${esc(both('範圍內請假總時數','Leave hours in scope'))}</span><span class="v">${fmtDH(list.filter(l=>l.status!=='rejected').reduce((a,l)=>a+l.hours,0))}</span><span class="d">${esc(both('合計','total'))}</span></div>
-      <div class="tile"><span class="k">${esc(both('範圍內加班總時數','Overtime hours in scope'))}</span><span class="v">${fmtH(ots.filter(o=>o.status!=='rejected').reduce((a,o)=>a+o.hours,0))}</span><span class="d">${esc(both('小時','hours'))}</span></div>
+      <div class="tile"><span class="k">${esc(both('範圍內加班總時數','Overtime hours in scope'))}</span><span class="v">${fmtHM(ots.filter(o=>o.status!=='rejected').reduce((a,o)=>a+o.hours,0))}</span><span class="d">${esc(both('不含駁回','excl. rejected'))}</span></div>
     </div>
     <div class="note q">${esc(both(
       '待決議題（流程）：日照主管核准後，是否仍需人資複核才生效？本原型預設「需要」— 日照主管核准 → 待人資複核 → 生效。',
@@ -4710,7 +4716,7 @@ function viewLeave(){
           <th>${bi('狀態','Status')}</th><th>${bi('事由','Reason')}</th><th data-nofilter>${bi('簽核','Action')}</th></tr></thead>
         <tbody>${ots.map(o=>`<tr>
           <td class="mono">${o.id}</td>${who(person(o.emp))}
-          <td class="mono">${o.date}</td><td class="mono">${o.start}–${o.end}</td><td class="num">${fmtH(o.hours)}</td>
+          <td class="mono">${o.date}</td><td class="mono">${o.start}–${o.end}</td><td class="num">${fmtHM(o.hours)}</td>
           <td>${esc(both(OT_COMP[o.comp].zh,OT_COMP[o.comp].en))}</td><td>${statusChip(o.status)}</td>
           <td class="muted" style="white-space:normal;max-width:200px">${esc(L(o.note)||'—')}</td>
           <td style="display:flex;gap:6px">${rowAction(o)}</td>

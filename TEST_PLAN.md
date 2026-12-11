@@ -426,3 +426,5 @@ This flow is **manual** end to end; its individual steps are covered by the test
 - [ ] Desktop demo reports: the 差勤申請報表 (CSV and Excel) has a 分鐘 column right after 時數 (a leave of 2小時32分 shows 2.5 and 152; an overtime of 1小時7分 shows 1.1 and 67; punch corrections leave both blank); the 出勤統計報表 has 請假分鐘 and 加班分鐘 beside the hour columns — *the report builders are covered by a new portal.e2e test; the browser download itself is not run in the cloud environment (file name comes back as “download”)*
 
 - [ ] On a real iPhone (Safari) and a real Android phone (Chrome), open the deployed phone app: punch in, close the browser fully, reopen — the punch is still there and the button says 下班打卡; punch out; the day shows 今日已完成 — *the automated version of this runs over local http only; real devices are not covered by any test*
+
+- [ ] Desktop demo overtime: in 我的工時 › 加班 the time boxes take single minutes; 18:00–20:32 reads “2小時32分”, 17:00–17:45 reads “45分”, 17:00–20:00 reads “3小時”; after submitting, the toast, 表單追蹤 list and the month counter show the same wording (never 2.5) — *covered by the new portal.e2e test*
