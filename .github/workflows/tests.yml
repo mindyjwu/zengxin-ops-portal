@@ -43,7 +43,11 @@ jobs:
       - name: Install the PostgreSQL 16 client (backup and restore drill test)
         # 裝不起來也不讓整個測試失敗：還原演練測試會自己檢查 pg_dump 的版本，不合就略過並說明
         continue-on-error: true
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client-16
+        run: |
+          # 執行環境的 Ubuntu 不一定內建第 16 版，所以先加上 PostgreSQL 官方的套件來源
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
