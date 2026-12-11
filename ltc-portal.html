@@ -703,7 +703,7 @@ const EV_TYPE = {
 
 /* ---------- leave requests ---------- */
 /* 工時制度假設：日班 08:00–17:00，午休 12:00–13:00，每日 8 小時；請假最小單位 0.5 小時 */
-const WORK_DAY_H = 8, LEAVE_UNIT_H = 0.5, OT_MONTH_CAP_H = 46;
+const WORK_DAY_H = 8, LEAVE_UNIT_H = 1/60, OT_MONTH_CAP_H = 46;   // 請假精確到分鐘（12/10 確認；後端已同步）
 const SHIFT = {start:'08:00', lunchS:'12:00', lunchE:'13:00', end:'17:00'};
 /* 班別：白班含 1 小時午休；小夜（大夜）為連續 8 小時（休息時間由單位輪替安排） */
 const SHIFT_TYPES = {
@@ -750,11 +750,12 @@ function annualDays(hired, asOf){
   return Math.min(30, 15+Math.floor(y)-9);
 }
 const toMin = t => { const [h,m]=t.split(':').map(Number); return h*60+m; };
-const roundUnit = h => Math.ceil(h/LEAVE_UNIT_H-1e-9)*LEAVE_UNIT_H;
+const roundUnit = h => Math.round(h*60)/60;                       // 精確到分鐘，不再進位到半小時
+const validHM = t => /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(String(t||''));
 /* 計算兩個時間點之間的「上班時數」（扣午休、跳過週六日）。
    有 empId 時依當日班別計算：小夜／大夜只計與該班重疊的時間；請假涵蓋整個白班時段（08:00–17:00）視為請整班 */
 function leaveHours(fromD, fromT, toD, toT, empId){
-  if(!fromD||!toD||!fromT||!toT) return 0;
+  if(!fromD||!toD||!validHM(fromT)||!validHM(toT)) return 0;
   const s=new Date(fromD+'T00:00'), e=new Date(toD+'T00:00'); if(e<s) return 0;
   const blocks=[[toMin(SHIFT.start),toMin(SHIFT.lunchS)],[toMin(SHIFT.lunchE),toMin(SHIFT.end)]];
   let min=0;
@@ -778,13 +779,12 @@ function spanHours(start, end){
 const fmtH = h => (Math.round(h*10)/10).toString();
 const hToDays = h => fmtH(h/WORK_DAY_H);
 /* 請假與出勤的時數顯示：天數＋小時合併（1 天 = WORK_DAY_H 小時），不用小數天。
-   例：10 小時 →「1天2小時」、4 小時 →「4小時」、16 小時 →「2天」、10.5 小時 →「1天2.5小時」。計算仍以小時為準。 */
+   例：10 小時 →「1天2小時」、4 小時 →「4小時」、16 小時 →「2天」、10.5 小時 →「1天2小時30分」（精確到分鐘，不寫小數）。 */
 function fmtDH(h){
   h=+h||0; if(h<0) return '-'+fmtDH(-h);
-  const t=Math.round(h*10), per=WORK_DAY_H*10, d=Math.floor(t/per), r=(t-d*per)/10, zh=state.lang==='zh';
-  if(!d) return zh ? r+'小時' : r+'h';
-  if(!r) return zh ? d+'天' : d+'d';
-  return zh ? d+'天'+r+'小時' : d+'d '+r+'h';
+  const t=Math.round(h*60), per=WORK_DAY_H*60, d=Math.floor(t/per), r=t-d*per, hr=Math.floor(r/60), mn=r%60, zh=state.lang==='zh';
+  if(!t) return zh ? '0小時' : '0h';
+  return zh ? (d?d+'天':'')+(hr?hr+'小時':'')+(mn?mn+'分':'') : [d?d+'d':'',hr?hr+'h':'',mn?mn+'m':''].filter(Boolean).join(' ');
 }
 
 const mkLeave = (id,emp,type,from,fromT,to,toT,filed,status,note) =>
@@ -3032,8 +3032,8 @@ function viewMyHours(){
     ${body}
     ${myRequests()}
     <div class="note">${esc(both(
-      '工時制度假設：日班 08:00–17:00、午休 12:00–13:00，1 天 = 8 小時；請假最小單位 '+LEAVE_UNIT_H+' 小時（可請半天 4 小時或以小時計）。輪班制（'+shiftList()+'）與 104 系統串接方式為待確認事項。',
-      'Assumptions: day shift 08:00–17:00 with a 12:00–13:00 lunch, 1 day = 8 hours; minimum leave unit '+LEAVE_UNIT_H+' h (half day = 4 h, or by the hour). Rotating shifts and the 104 integration method are still to be confirmed.'))}</div>
+      '工時制度假設：日班 08:00–17:00、午休 12:00–13:00，1 天 = 8 小時；請假精確到分鐘（可請半天 4 小時，或填到幾小時幾分）。輪班制（'+shiftList()+'）與 104 系統串接方式為待確認事項。',
+      'Assumptions: day shift 08:00–17:00 with a 12:00–13:00 lunch, 1 day = 8 hours; leave is counted to the minute (half day = 4 h, or any hours and minutes). Rotating shifts and the 104 integration method are still to be confirmed.'))}</div>
   </div>`;
 }
 
@@ -3115,7 +3115,7 @@ function myLeave(){
   return `
   <section class="card">
     <div class="card-h"><h2>${esc(both('請假申請','Leave request'))}</h2>
-      <span class="en">${esc(both('以小時計算，可請半天或數小時','Counted in hours — half days and partial days allowed'))}</span></div>
+      <span class="en">${esc(both('精確到分鐘：時間填 HH:MM（例 09:15），可請半天或幾小時幾分','Counted to the minute: enter times as HH:MM (e.g. 09:15); half days and partial days allowed'))}</span></div>
     <form id="leaveForm" class="card-b frm">
       <div class="row">
         <div><label>${esc(both('假別','Leave type'))}</label><select name="type">
@@ -3129,9 +3129,9 @@ function myLeave(){
       </div>
       <div class="row">
         <div><label>${esc(both('開始日期','Start date'))}</label><input type="date" name="from" value="${d.from}" required></div>
-        <div><label>${esc(both('開始時間','Start time'))}</label><select name="fromT">${slotOpts(d.fromT, slots)}</select></div>
+        <div><label>${esc(both('開始時間','Start time'))}</label><input type="text" name="fromT" value="${d.fromT}" list="leaveSlots" inputmode="numeric" placeholder="08:00" maxlength="5" autocomplete="off" required></div>
         <div><label>${esc(both('結束日期','End date'))}</label><input type="date" name="to" value="${d.to}" required></div>
-        <div><label>${esc(both('結束時間','End time'))}</label><select name="toT">${slotOpts(d.toT, slots)}</select></div>
+        <div><label>${esc(both('結束時間','End time'))}</label><input type="text" name="toT" value="${d.toT}" list="leaveSlots" inputmode="numeric" placeholder="17:00" maxlength="5" autocomplete="off" required><datalist id="leaveSlots">${slots.map(t=>`<option value="${t}"></option>`).join('')}</datalist></div>
       </div>
       <div class="row">
         <div><label>${esc(both('請假時數','Leave hours'))}</label><div class="calc" id="leaveCalc"></div></div>
@@ -4836,9 +4836,8 @@ const SORT_COLL = new Intl.Collator('zh-Hant-TW', {numeric:true, sensitivity:'ba
 const SORT_EMPTY = /^(|—|-|–|n\/a|待設定|待補)$/i;
 function cellSortKey(t){
   t=String(t).trim(); if(SORT_EMPTY.test(t)) return null;
-  let m=t.match(/^(\d+(?:\.\d+)?)\s*(?:天|d)(?:\s*(\d+(?:\.\d+)?)\s*(?:小時|h))?$/i);        // 1天2.5小時 ／ 1d 2.5h：換成小時（1 天 = 8 小時）
-  if(m) return {n:(+m[1])*WORK_DAY_H+(+m[2]||0)};
-  m=t.match(/^(\d+(?:\.\d+)?)\s*(?:小時|h)$/i); if(m) return {n:+m[1]};
+  let m=t.match(/^(?:(\d+(?:\.\d+)?)\s*(?:天|d))?\s*(?:(\d+(?:\.\d+)?)\s*(?:小時|h))?\s*(?:(\d+)\s*(?:分|m))?$/i);      // 1天2小時30分 ／ 1d 2h 30m ／ 1天2.5小時：換成小時（1 天 = 8 小時）
+  if(m && (m[1]||m[2]||m[3])) return {n:(+m[1]||0)*WORK_DAY_H+(+m[2]||0)+(+m[3]||0)/60};
   m=t.match(/^([-−+])?\s*(?:NT\$|\$)?\s*([-−+])?(\d[\d,]*(?:\.\d+)?)\s*(?:%|[A-Za-z]{1,4}|[一-鿿]{1,2})?$/);   // NT$45,800 ／ 95.5% ／ 12 筆
   if(m){ const v=+m[3].replace(/,/g,''); return {n:(m[1]==='-'||m[1]==='−'||m[2]==='-'||m[2]==='−')?-v:v}; }
   return {s:t};

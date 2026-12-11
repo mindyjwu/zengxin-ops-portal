@@ -563,12 +563,12 @@ test.describe('My Hours', () => {
     await expect(calc).toHaveText('1天');                 // default: full day（天數＋小時合併，不用小數天）
 
     await page.click('[data-quick="am"]');
-    await expect(page.locator('#leaveForm select[name="fromT"]')).toHaveValue('08:00');
-    await expect(page.locator('#leaveForm select[name="toT"]')).toHaveValue('12:00');
+    await expect(page.locator('#leaveForm [name="fromT"]')).toHaveValue('08:00');
+    await expect(page.locator('#leaveForm [name="toT"]')).toHaveValue('12:00');
     await expect(calc).toHaveText('4小時');
 
     await page.click('[data-quick="pm"]');
-    await expect(page.locator('#leaveForm select[name="fromT"]')).toHaveValue('13:00');
+    await expect(page.locator('#leaveForm [name="fromT"]')).toHaveValue('13:00');
     await expect(calc).toHaveText('4小時');
 
     await page.fill('#leaveForm textarea[name="reason"]', '下午看診');
@@ -586,7 +586,7 @@ test.describe('My Hours', () => {
     await go(page, 'hr', 'mylog');
     await page.click('[data-mytab="leave"]');
     const f = page.locator('#leaveForm'), calc = page.locator('#leaveCalc');
-    const slots = await f.locator('select[name="fromT"] option').evaluateAll(os => os.map(o => o.value));
+    const slots = await page.locator('#leaveSlots option').evaluateAll(os => os.map(o => o.value));
     expect(slots[0]).toBe('00:00');
     expect(slots[slots.length - 1]).toBe('24:00');
 
@@ -1822,9 +1822,9 @@ test.describe('CSV exports', () => {
     await go(page, 'desk', 'forms'); await page.click('[data-dform="leave"]');
     const pdf = n => ({ name: n, mimeType: 'application/pdf', buffer: Buffer.from('demo ' + n) }), items = page.locator('[data-mflist="leave"] li');
     // 起訖時間：非輪班人員也有 00:00–24:00 全部選項
-    const slots = await page.locator('#leaveForm select[name="fromT"] option').evaluateAll(os => os.map(o => o.value));
+    const slots = await page.locator('#leaveSlots option').evaluateAll(os => os.map(o => o.value));
     expect([slots[0], slots[slots.length - 1], slots.length]).toEqual(['00:00', '24:00', 49]);
-    await page.selectOption('#leaveForm select[name="fromT"]', '00:00'); await page.selectOption('#leaveForm select[name="toT"]', '24:00');
+    await page.fill('#leaveForm [name=fromT]', '00:00'); await page.fill('#leaveForm [name=toT]', '24:00');
     // 多個附件、逐一移除
     await page.setInputFiles('#leaveForm input[data-upm="leave"]', [pdf('診斷證明.pdf'), pdf('收據.pdf')]);
     await expect(items).toHaveCount(2); await expect(items.first()).toContainText('診斷證明.pdf');
@@ -3577,14 +3577,27 @@ test.describe('11/19 meeting: leave display, form jumps, missed punches, sign fi
     await go(page, 'desk', 'forms'); await page.click(`[data-dform="${form}"]`);
   };
 
+  test('leave is counted to the minute: 09:15–11:47 is 2小時32分, odd times are not rounded up, bad times are refused, sort reads 分', async ({ page }) => {
+    await openForms(page, 'employee', 'leave');
+    const set = async (a, b) => { await page.fill('#leaveForm [name=fromT]', a); await page.fill('#leaveForm [name=toT]', b); };
+    await page.fill('#leaveForm input[name="from"]', '2026-09-08'); await page.fill('#leaveForm input[name="to"]', '2026-09-08');
+    await set('09:15', '11:47'); await expect(page.locator('#leaveCalc')).toHaveText('2小時32分');
+    await set('09:00', '09:01'); await expect(page.locator('#leaveCalc')).toHaveText('1分');
+    await set('13:00', '17:00'); await expect(page.locator('#leaveCalc')).toHaveText('4小時');
+    for (const bad of ['9:15', '25:00', '09:60', 'abc', '']) { await set(bad, '17:00'); await expect(page.locator('#leaveCalc')).toContainText('請確認'); }
+    const k = await page.evaluate(() => ['2小時30分', '1天2小時30分', '30分', '1d 2h 30m', '45m', '1天2.5小時'].map(t => cellSortKey(t).n));
+    expect(k).toEqual([2.5, 10.5, 0.5, 10.5, 0.75, 10.5]);
+    expect(await page.evaluate(() => leaveHours('2026-09-08', '09:15', '2026-09-08', '11:47') * 60)).toBeCloseTo(152, 6);
+  });
+
   test('leave is shown as days + hours (no decimal days), in the form and on the balance page', async ({ page }) => {
     await openForms(page, 'employee', 'leave');
     const out = await page.evaluate(() => [0, 4, 8, 10, 10.5, 16, 26.5].map(h => fmtDH(h)));
-    expect(out).toEqual(['0小時', '4小時', '1天', '1天2小時', '1天2.5小時', '2天', '3天2.5小時']);
+    expect(out).toEqual(['0小時', '4小時', '1天', '1天2小時', '1天2小時30分', '2天', '3天2小時30分']);
     await page.fill('#leaveForm input[name="from"]', '2026-09-08');
-    await page.selectOption('#leaveForm select[name="fromT"]', '08:00');
+    await page.fill('#leaveForm [name=fromT]', '08:00');
     await page.fill('#leaveForm input[name="to"]', '2026-09-09');
-    await page.selectOption('#leaveForm select[name="toT"]', '10:00');
+    await page.fill('#leaveForm [name=toT]', '10:00');
     await expect(page.locator('#leaveCalc')).toHaveText('1天2小時');          // 10 小時
     await expect(page.locator('#leaveCalc')).not.toContainText('1.25');
     await expect(page.locator('#leaveForm select[name="type"] option').first()).toContainText('剩');
@@ -5015,8 +5028,8 @@ test.describe('employee journeys: forms are safe and easy to fill in', () => {
   const counts = page => page.evaluate(() => ({ leave: LEAVE.length, ot: OT_REQ.length, forms: FORMS.length }));
   const leave = async (page, from, fromT, to, toT, reason = '測試') => {
     await form(page, 'leave');
-    await page.fill('#leaveForm [name=from]', from); await page.selectOption('#leaveForm [name=fromT]', fromT);
-    await page.fill('#leaveForm [name=to]', to); await page.selectOption('#leaveForm [name=toT]', toT); await page.fill('#leaveForm [name=reason]', reason);
+    await page.fill('#leaveForm [name=from]', from); await page.fill('#leaveForm [name=fromT]', fromT);
+    await page.fill('#leaveForm [name=to]', to); await page.fill('#leaveForm [name=toT]', toT); await page.fill('#leaveForm [name=reason]', reason);
     await page.click('#leaveForm button[type=submit]');
   };
   const ot = async (page, date, start, end, reason = '加班') => {
@@ -5336,7 +5349,7 @@ test.describe('click a column header to sort', () => {
         return [...document.querySelectorAll(`table[data-filterable="${id}"] tbody tr`)].map(r => r.cells[1].textContent);
       }, lang);
       expect(r.length).toBe(8);
-      const hours = r.map(x => { const m = x.match(/^(?:(\d+)(?:天|d))?\s*(?:(\d+(?:\.\d+)?)(?:小時|h))?$/); return (+(m[1] || 0)) * 8 + (+(m[2] || 0)); });
+      const hours = r.map(x => { const m = x.match(/^(?:(\d+)(?:天|d))?\s*(?:(\d+(?:\.\d+)?)(?:小時|h))?\s*(?:(\d+)(?:分|m))?$/); return (+(m[1] || 0)) * 8 + (+(m[2] || 0)) + (+(m[3] || 0)) / 60; });
       expect(hours).toEqual([2, 4, 8, 9, 10.5, 16, 24, 40]);                                   // 由小到大：2 小時 … 1 天 … 5 天
     }
   });
