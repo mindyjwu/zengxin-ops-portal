@@ -1631,6 +1631,28 @@ test.describe('CSV exports', () => {
     });
   }
 
+  test('reports carry an exact 分鐘 column next to the hours rounded to 0.1 (2小時32分 = 2.5 and 152)', async ({ page }) => {
+    await setRole(page, 'hr');
+    const r = await page.evaluate(() => {
+      LEAVE.push({ id: 'LZ1', emp: 'A003', type: 'personal', from: '2026-09-22', fromT: '09:15', to: '2026-09-22', toT: '11:47', hours: leaveHours('2026-09-22', '09:15', '2026-09-22', '11:47'), filed: '2026-09-20', status: 'approved', note: { zh: '', en: '' } });
+      OT_REQ.push({ id: 'OZ1', emp: 'A003', date: '2026-09-22', start: '18:00', end: '19:07', hours: 67 / 60, comp: Object.keys(OT_COMP)[0], filed: '2026-09-23', status: 'approved' });
+      const rows = parseCSV(generateLeaveReport('2026-09')), head = rows[0];
+      const lv = rows.find(x => x[0] === 'LZ1'), ot = rows.find(x => x[0] === 'OZ1'), att = parseCSV(generateAttendanceReport('2026-09'));
+      const a3 = att.find(x => x[0] === 'A003'), ai = att[0].indexOf('請假分鐘'), oi = att[0].indexOf('加班分鐘');
+      return { a3: a3 && [+a3[ai], +a3[oi]], exp: [Math.round(monthLeaveH('A003', '2026-09') * 60), Math.round(monthOTH('A003', '2026-09') * 60)], head, lv, ot, attHead: att[0], attCols: new Set(att.filter(x => x.length > 1).map(x => x.length)).size, attLen: att[0].length, leaveLens: rows.filter(x => x.length > 1).map(x => x.length) };
+    });
+    const h = r.head.indexOf('時數'), m = r.head.indexOf('分鐘');
+    expect(m).toBe(h + 1);
+    expect([r.lv[h], r.lv[m]]).toEqual(['2.5', '152']);
+    expect([r.ot[h], r.ot[m]]).toEqual(['1.1', '67']);
+    expect(new Set(r.leaveLens)).toEqual(new Set([r.head.length]));
+    expect(r.attHead).toEqual(expect.arrayContaining(['請假分鐘', '加班分鐘']));
+    expect(r.attHead.indexOf('請假分鐘')).toBe(r.attHead.indexOf('請假時數') + 1);
+    expect(r.attHead.indexOf('加班分鐘')).toBe(r.attHead.indexOf('加班時數(核准)') + 1);
+    expect(r.exp[0]).toBeGreaterThanOrEqual(152); expect(r.exp[1]).toBeGreaterThanOrEqual(67); expect(r.a3).toEqual(r.exp);   // 出勤報表的分鐘欄 = 當月核准的精確分鐘數
+    expect(r.attCols).toBe(1); expect(r.attLen).toBe(r.attHead.length);
+  });
+
   test('month selector changes filename and content', async ({ page }) => {
     await setRole(page, 'hr');
     await go(page, 'rpt');

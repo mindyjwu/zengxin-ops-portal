@@ -1,6 +1,586 @@
-<testsuites id="" name="" tests="1" failures="0" skipped="0" errors="0" time="2.019155">
-<testsuite name="portal.e2e.test.js" timestamp="2026-12-01T06:32:19.390Z" hostname="chromium" tests="1" failures="0" skipped="0" time="1.144" errors="0">
-<testcase name="Formal org chart layout, upload formats, version and revision date › guide, index and mobile app show the same version and a revision date" classname="portal.e2e.test.js" time="1.144">
+<testsuites id="" name="" tests="106" failures="10" skipped="0" errors="0" time="132.455595">
+<testsuite name="portal.e2e.test.js" timestamp="2026-12-11T19:33:45.556Z" hostname="chromium" tests="106" failures="10" skipped="0" time="124.459" errors="0">
+<testcase name="Data scope › manager attendance and leave views are limited to O1" classname="portal.e2e.test.js" time="1.04">
+</testcase>
+<testcase name="Employee role &amp; 私人秘書 (My Desk) › page access follows the title matrix Excel and updates when the admin edits a cell" classname="portal.e2e.test.js" time="2.173">
+</testcase>
+<testcase name="Employee role &amp; 私人秘書 (My Desk) › every title column in the matrix has a role to switch to, and its pages follow the Excel" classname="portal.e2e.test.js" time="1.99">
+</testcase>
+<testcase name="Employee role &amp; 私人秘書 (My Desk) › withdrawing a pending leave closes it" classname="portal.e2e.test.js" time="0.926">
+</testcase>
+<testcase name="Employee role &amp; 私人秘書 (My Desk) › clicking a calendar day prefills the leave form for that day" classname="portal.e2e.test.js" time="0.905">
+</testcase>
+<testcase name="Employee role &amp; 私人秘書 (My Desk) › cancelling approved leave marks it cancelled once HR countersigns" classname="portal.e2e.test.js" time="1.394">
+</testcase>
+<testcase name="Leave approval flow › pending → countersign → approved" classname="portal.e2e.test.js" time="1.141">
+</testcase>
+<testcase name="Leave approval flow › reject ends the request" classname="portal.e2e.test.js" time="1.023">
+</testcase>
+<testcase name="Leave approval flow › admin has no approval rights" classname="portal.e2e.test.js" time="0.875">
+</testcase>
+<testcase name="Leave approval flow › an approver cannot sign their own request" classname="portal.e2e.test.js" time="1.303">
+</testcase>
+<testcase name="My Hours › half-day leave computes 4 h and is filed as pending" classname="portal.e2e.test.js" time="1.077">
+</testcase>
+<testcase name="My Hours › rotating staff can request leave for evening shifts; there is no overnight shift" classname="portal.e2e.test.js" time="1.266">
+</testcase>
+<testcase name="Payroll night-shift allowance › leave is counted against the evening or overnight shift worked that day" classname="portal.e2e.test.js" time="1.101">
+</testcase>
+<testcase name="Payroll night-shift allowance › partial leave on an overnight shift keeps the allowance" classname="portal.e2e.test.js" time="1.084">
+</testcase>
+<testcase name="Grounded content (9/20 meeting minutes, deck, v2.0 spec) › payroll, attendance and reports open on the month of the demo date" classname="portal.e2e.test.js" time="2.11">
+</testcase>
+<testcase name="Updates from the 9/30 meeting › unpaid leave and resignation drop out of payroll from the effective month" classname="portal.e2e.test.js" time="1.287">
+</testcase>
+<testcase name="Updates from the 9/30 meeting › HR changes a status and the person leaves the roster" classname="portal.e2e.test.js" time="1.593">
+</testcase>
+<testcase name="Updates from the 9/30 meeting › every report lists both the employee number and the Chinese name" classname="portal.e2e.test.js" time="1.244">
+</testcase>
+<testcase name="Updates from the 9/30 meeting › reports can be downloaded as a real Excel (.xlsx) file" classname="portal.e2e.test.js" time="0.972">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1104:3 › Updates from the 9/30 meeting › reports can be downloaded as a real Excel (.xlsx) file 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "出勤統計報表_2026-09.xlsx"
+    Received: "download"
+
+      1107 |     await page.selectOption('#reportFmt', 'xlsx');
+      1108 |     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export="attendance"]')]);
+    > 1109 |     expect(dl.suggestedFilename()).toBe('出勤統計報表_2026-09.xlsx');
+           |                                    ^
+      1110 |     const buf = fs.readFileSync(await dl.path());
+      1111 |     expect(buf.subarray(0, 2).toString()).toBe('PK');                 // zip container
+      1112 |     const text = buf.toString('utf8');
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1109:36
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-Updates-from-th-296b2-d-as-a-real-Excel-xlsx-file-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="Updates from the 7 Oct meeting › the link to 仁寶 is named 居服個案管理系統; data comes in by Excel later" classname="portal.e2e.test.js" time="1.152">
+</testcase>
+<testcase name="Updates from the 7 Oct meeting › title matrix: loaded from the requester Excel, editable by the admin, Excel worksheet" classname="portal.e2e.test.js" time="2.118">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1244:3 › Updates from the 7 Oct meeting › title matrix: loaded from the requester Excel, editable by the admin, Excel worksheet 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "職稱權限對照表.xlsx"
+    Received: "download"
+
+      1275 |     // the Excel worksheet
+      1276 |     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-titlexlsx]')]);
+    > 1277 |     expect(dl.suggestedFilename()).toBe('職稱權限對照表.xlsx');
+           |                                    ^
+      1278 |     const buf = fs.readFileSync(await dl.path());
+      1279 |     expect(buf.subarray(0, 2).toString()).toBe('PK');
+      1280 |     const text = buf.toString('utf8');
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1277:36
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-Updates-from-th-34617-y-the-admin-Excel-worksheet-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="Updates from the 7 Oct meeting › a new employee works in payroll, attendance and reports" classname="portal.e2e.test.js" time="1.652">
+</testcase>
+<testcase name="Cash pay for staff without a bank account › payroll CSV has a pay-method column and no overnight column" classname="portal.e2e.test.js" time="1.025">
+</testcase>
+<testcase name="CSV exports › attendance report downloads with a BOM and header" classname="portal.e2e.test.js" time="0.86">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1623:5 › CSV exports › attendance report downloads with a BOM and header 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "出勤統計報表_2026-09.csv"
+    Received: "download"
+
+      1625 |       await go(page, 'rpt');
+      1626 |       const { name, text, lines } = await download(page, type);
+    > 1627 |       expect(name).toBe(`${prefix}_2026-09.csv`);
+           |                    ^
+      1628 |       expect(text.charCodeAt(0)).toBe(0xFEFF);
+      1629 |       expect(lines[0].startsWith(header)).toBe(true);
+      1630 |       expect(lines.length).toBeGreaterThan(1);
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1627:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-att-57d50-loads-with-a-BOM-and-header-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › personnel report downloads with a BOM and header" classname="portal.e2e.test.js" time="0.956">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1623:5 › CSV exports › personnel report downloads with a BOM and header 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "人事資料報表_2026-09.csv"
+    Received: "download"
+
+      1625 |       await go(page, 'rpt');
+      1626 |       const { name, text, lines } = await download(page, type);
+    > 1627 |       expect(name).toBe(`${prefix}_2026-09.csv`);
+           |                    ^
+      1628 |       expect(text.charCodeAt(0)).toBe(0xFEFF);
+      1629 |       expect(lines[0].startsWith(header)).toBe(true);
+      1630 |       expect(lines.length).toBeGreaterThan(1);
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1627:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-per-e6d83-loads-with-a-BOM-and-header-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › leave report downloads with a BOM and header" classname="portal.e2e.test.js" time="0.898">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1623:5 › CSV exports › leave report downloads with a BOM and header 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "差勤申請報表_2026-09.csv"
+    Received: "download"
+
+      1625 |       await go(page, 'rpt');
+      1626 |       const { name, text, lines } = await download(page, type);
+    > 1627 |       expect(name).toBe(`${prefix}_2026-09.csv`);
+           |                    ^
+      1628 |       expect(text.charCodeAt(0)).toBe(0xFEFF);
+      1629 |       expect(lines[0].startsWith(header)).toBe(true);
+      1630 |       expect(lines.length).toBeGreaterThan(1);
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1627:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-lea-74ee1-loads-with-a-BOM-and-header-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › financial report downloads with a BOM and header" classname="portal.e2e.test.js" time="0.991">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1623:5 › CSV exports › financial report downloads with a BOM and header 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "財務報表_2026-09.csv"
+    Received: "download"
+
+      1625 |       await go(page, 'rpt');
+      1626 |       const { name, text, lines } = await download(page, type);
+    > 1627 |       expect(name).toBe(`${prefix}_2026-09.csv`);
+           |                    ^
+      1628 |       expect(text.charCodeAt(0)).toBe(0xFEFF);
+      1629 |       expect(lines[0].startsWith(header)).toBe(true);
+      1630 |       expect(lines.length).toBeGreaterThan(1);
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1627:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-fin-fdb20-loads-with-a-BOM-and-header-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › reports carry an exact 分鐘 column next to the hours rounded to 0.1 (2小時32分 = 2.5 and 152)" classname="portal.e2e.test.js" time="0.928">
+</testcase>
+<testcase name="CSV exports › month selector changes filename and content" classname="portal.e2e.test.js" time="0.948">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1656:3 › CSV exports › month selector changes filename and content 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "差勤申請報表_2026-08.csv"
+    Received: "download"
+
+      1659 |     await page.selectOption('#reportMonth', '2026-08');
+      1660 |     const { name, lines } = await download(page, 'leave');
+    > 1661 |     expect(name).toBe('差勤申請報表_2026-08.csv');
+           |                  ^
+      1662 |     const ids = lines.slice(1).map(l => l.split(',')[0]);
+      1663 |     expect(ids).toContain('L231');
+      1664 |     expect(ids).not.toContain('L241');
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1661:18
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-mon-6248a-hanges-filename-and-content-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › personnel report masks salary for admin, not for hr" classname="portal.e2e.test.js" time="0.917">
+</testcase>
+<testcase name="CSV exports › admin cannot export the payroll (financial) report" classname="portal.e2e.test.js" time="0.821">
+</testcase>
+<testcase name="CSV exports › daydir cannot export the payroll (financial) report" classname="portal.e2e.test.js" time="0.853">
+</testcase>
+<testcase name="CSV exports › manager exports contain only O1 staff" classname="portal.e2e.test.js" time="0.882">
+</testcase>
+<testcase name="CSV exports › leave report reflects an approval made in the session" classname="portal.e2e.test.js" time="1.169">
+</testcase>
+<testcase name="CSV exports › org chart shows the real names for the owner, manager and system administrator" classname="portal.e2e.test.js" time="1.287">
+</testcase>
+<testcase name="CSV exports › the permission matrix tab shows the Excel format: items × all 15 roles" classname="portal.e2e.test.js" time="1.406">
+</testcase>
+<testcase name="CSV exports › finer permissions use the Excel Yes/No format for all 15 roles and download as Excel" classname="portal.e2e.test.js" time="1.696">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1728:3 › CSV exports › finer permissions use the Excel Yes/No format for all 15 roles and download as Excel 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "細項權限對照表.xlsx"
+    Received: "download"
+
+      1739 |     await expect(page.locator('[data-perm="daydir|approve"]')).toContainText('可');
+      1740 |     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-capxlsx]')]);
+    > 1741 |     expect(dl.suggestedFilename()).toBe('細項權限對照表.xlsx');
+           |                                    ^
+      1742 |     const text = fs.readFileSync(await dl.path()).toString('utf8');
+      1743 |     for (const s of ['細項權限對照表', '簽核部屬請假', '一般員工：司機', '老闆']) expect(text).toContain(s);
+      1744 |   });
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1741:36
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-fin-83f0b-roles-and-download-as-Excel-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › 104 export fields are listed without personal data, and the approval path notes the org-chart difference" classname="portal.e2e.test.js" time="1.432">
+</testcase>
+<testcase name="CSV exports › the cloud storage estimator computes from the assumptions and has presets" classname="portal.e2e.test.js" time="1.33">
+</testcase>
+<testcase name="CSV exports › the case-system page offers the 仁寶 import and lists what is still to confirm" classname="portal.e2e.test.js" time="1.175">
+</testcase>
+<testcase name="CSV exports › the user guide explains how to estimate cloud storage, with numbers that match the estimator" classname="portal.e2e.test.js" time="2.126">
+</testcase>
+<testcase name="CSV exports › 10/14 changes: role names, directory moved with a department filter, org chart in two tabs" classname="portal.e2e.test.js" time="1.711">
+</testcase>
+<testcase name="CSV exports › leave: several attachments can be added, each one removed, bad types refused; times run 00:00–24:00 for everyone; the track table filters and sorts" classname="portal.e2e.test.js" time="1.612">
+</testcase>
+<testcase name="CSV exports › 10/14 changes: leave attachment, custom certificate months, no personal work log" classname="portal.e2e.test.js" time="1.796">
+</testcase>
+<testcase name="CSV exports › the day care supervisor can open the HR pages, limited to their own unit" classname="portal.e2e.test.js" time="1.077">
+</testcase>
+<testcase name="CSV exports › continuing-education points: my summary, clickable categories, course list" classname="portal.e2e.test.js" time="1.51">
+</testcase>
+<testcase name="CSV exports › continuing-education points: the admin sees everyone, filters, drills into a person and sees the gap analysis" classname="portal.e2e.test.js" time="1.164">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:1945:3 › CSV exports › continuing-education points: the admin sees everyone, filters, drills into a person and sees the gap analysis 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "繼續教育積分匯入範本.xlsx"
+    Received: "download"
+
+      1952 |     await expect(page.locator('tr[data-ceemp]')).toHaveCount(12);
+      1953 |     const [tpl] = await Promise.all([page.waitForEvent('download'), page.click('[data-cetemplate]')]);
+    > 1954 |     expect(tpl.suggestedFilename()).toBe('繼續教育積分匯入範本.xlsx');
+           |                                     ^
+      1955 |     const tplText = fs.readFileSync(await tpl.path()).toString('utf8');
+      1956 |     for (const x of ['繼續教育積分匯入範本', '實施方式', '消防安全', '多元族群文化']) expect(tplText).toContain(x);
+      1957 |     await page.selectOption('#ceTitle', 'rn');
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:1954:37
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-CSV-exports-con-eca35-n-and-sees-the-gap-analysis-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="CSV exports › the scope page leads with 12 action items and keeps the long logs collapsed" classname="portal.e2e.test.js" time="1.314">
+</testcase>
+<testcase name="Attendance squares in dark mode › on-time squares stand out from the row background (contrast at least 3:1)" classname="portal.e2e.test.js" time="1.087">
+</testcase>
+<testcase name="Mobile app (PWA) — mobile.html › missed-punch request and leave request, including validation and withdraw" classname="portal.e2e.test.js" time="0.763">
+</testcase>
+<testcase name="Mobile app (PWA) — mobile.html › leave: days+hours display, live preview, and guards (weekend, too many hours, same-day overlap)" classname="portal.e2e.test.js" time="0.723">
+</testcase>
+<testcase name="Formal org chart layout, upload formats, version and revision date › the 仁寶 import says it reads only .xlsx and explains other formats" classname="portal.e2e.test.js" time="0.829">
+</testcase>
+<testcase name="仁寶 import accepts .csv › UTF-8 csv with BOM, CRLF, quoted commas and slash dates" classname="portal.e2e.test.js" time="0.896">
+</testcase>
+<testcase name="仁寶 import accepts .csv › Big5 csv (what Excel saves on Traditional Chinese Windows) reads correctly" classname="portal.e2e.test.js" time="0.974">
+</testcase>
+<testcase name="仁寶 import accepts .csv › a csv without the required columns gives the same clear message" classname="portal.e2e.test.js" time="0.866">
+</testcase>
+<testcase name="仁寶 import accepts .csv › .xls and other formats are still refused with a pointer to .xlsx / csv" classname="portal.e2e.test.js" time="0.834">
+</testcase>
+<testcase name="v3.2 section in the guide › records the csv support, upload formats and revision date, with a table of import formats" classname="portal.e2e.test.js" time="0.659">
+</testcase>
+<testcase name="10/20 permissions: system admin read-only, HR and manager scopes, org chart editing › HR cannot change permissions but can approve and finalise leave" classname="portal.e2e.test.js" time="0.811">
+</testcase>
+<testcase name="Course credits: only the training officer edits (10/20) › import rows: add, skip duplicates, report errors, ROC dates" classname="portal.e2e.test.js" time="0.761">
+</testcase>
+<testcase name="Payroll: 仁寶 hours and the revenue-share draft (22 Oct) › the revenue-share section exports to Excel" classname="portal.e2e.test.js" time="1.335">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/test-failed-1.png]]
+
+[[ATTACHMENT|test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/video.webm]]
+
+[[ATTACHMENT|test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › portal.e2e.test.js:3287:3 › Payroll: 仁寶 hours and the revenue-share draft (22 Oct) › the revenue-share section exports to Excel 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "拆帳制計薪_2026-10.xlsx"
+    Received: "download"
+
+      3290 |     await go(page, 'pay', 'split');
+      3291 |     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#splitXlsx')]);
+    > 3292 |     expect(dl.suggestedFilename()).toBe('拆帳制計薪_2026-10.xlsx');
+           |                                    ^
+      3293 |     const buf = fs.readFileSync(await dl.path());
+      3294 |     expect(buf.subarray(0, 2).toString()).toBe('PK');
+      3295 |     const text = buf.toString('utf8');
+        at /home/user/zengxin-ops-portal/__tests__/portal.e2e.test.js:3292:36
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    ../test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../test-results/portal.e2e-Payroll-仁寶-hour-bebf1-re-section-exports-to-Excel-chromium/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="Leave types from the 104 setting (27 Oct) › new leave types, grouped caps, and designated-staff types hidden" classname="portal.e2e.test.js" time="0.785">
+</testcase>
+<testcase name="Leave types from the 104 setting (27 Oct) › the leave form lists the new types" classname="portal.e2e.test.js" time="0.98">
+</testcase>
+<testcase name="Monthly pay: bonus import, A-code reward and allowances (4 Nov) › bonus Excel: visits x 50, over-cases x 100, incentive lump sum, bad rows reported" classname="portal.e2e.test.js" time="1.136">
+</testcase>
+<testcase name="Completion status report in the guide (4 Nov) › shows overall, prototype and production-readiness percentages" classname="portal.e2e.test.js" time="1.116">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › leave is counted to the minute: 09:15–11:47 is 2小時32分, odd times are not rounded up, bad times are refused, sort reads 分" classname="portal.e2e.test.js" time="1.453">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › leave is shown as days + hours (no decimal days), in the form and on the balance page" classname="portal.e2e.test.js" time="1.217">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › every form jumps to “Track my forms” after submitting" classname="portal.e2e.test.js" time="1.343">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › missed punch: the system lists the days with a missed punch in a dropdown" classname="portal.e2e.test.js" time="1.26">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › sign page: every column filters, a manager can approve all shown at once, single approval stays" classname="portal.e2e.test.js" time="1.326">
+</testcase>
+<testcase name="11/19 meeting: leave display, form jumps, missed punches, sign filters › the guide records the 11/19 changes and what is still waiting" classname="portal.e2e.test.js" time="1.169">
+</testcase>
+<testcase name="11/19 meeting: pay receipt sheets, one sheet per person › the payroll page offers the per-person Excel and the deduction notices when someone’s net is negative" classname="portal.e2e.test.js" time="1.279">
+</testcase>
+<testcase name="pay run: the draft CSV exports only the selected people within the chosen company" classname="portal.e2e.test.js" time="1.95">
+</testcase>
+<testcase name="11/19 meeting: labor / health / pension grade tables and premiums › the Excel for checking has one sheet for people, one per unit and one for versions; managers are view-only" classname="portal.e2e.test.js" time="1.406">
+</testcase>
+<testcase name="11/19 meeting: quarterly grade review › part-time staff use the part-time labor rule, and the Excel has every row" classname="portal.e2e.test.js" time="0.798">
+</testcase>
+<testcase name="10/20 meeting: approval forms go up the chart level by level › the path follows the V3 chart for each position, not the demo reporting line" classname="portal.e2e.test.js" time="0.84">
+</testcase>
+<testcase name="10/20 meeting: approval forms go up the chart level by level › a title that is not on the V3 chart falls back to the reporting line and says so" classname="portal.e2e.test.js" time="0.767">
+</testcase>
+<testcase name="10/20 meeting: approval forms go up the chart level by level › amount levels count only real approvers, so a vacant position never leaves a request with nobody" classname="portal.e2e.test.js" time="1.086">
+</testcase>
+<testcase name="11/19 meeting: filters on every column of the approval pages › Leave approvals: every data column has a filter, the action column does not" classname="portal.e2e.test.js" time="1.021">
+</testcase>
+<testcase name="11/19 meeting: filters on every column of the approval pages › Leave approvals: filtering by status, by name and by text narrows the rows; clearing brings them back" classname="portal.e2e.test.js" time="1.041">
+</testcase>
+<testcase name="11/19 meeting: filters on every column of the approval pages › Leave approvals: the filter stays after approving one request" classname="portal.e2e.test.js" time="1.038">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › every table has a filter on every column (except checkbox / button columns)" classname="portal.e2e.test.js" time="1.793">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › payroll register: filter by employee name and by pay method" classname="portal.e2e.test.js" time="1.261">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › attendance by person and punch locations: filter by company and by title" classname="portal.e2e.test.js" time="1.016">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › insurance: per-employee table and quarterly suggestions can be filtered" classname="portal.e2e.test.js" time="1.248">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › permission tables: filter by item name and by a role column, also while editing" classname="portal.e2e.test.js" time="1.236">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › the filter row sits right under the header, so it does not cover it when the table scrolls" classname="portal.e2e.test.js" time="1.131">
+</testcase>
+<testcase name="column filters on the payroll, attendance, insurance and permission tables › the guide records the new filters" classname="portal.e2e.test.js" time="1.152">
+</testcase>
+<testcase name="employee journeys: forms are safe and easy to fill in › leave: the same or a partly overlapping time is refused, an adjacent time is fine, and withdrawing frees the slot" classname="portal.e2e.test.js" time="1.523">
+</testcase>
+<testcase name="Revenue-share pay: the 25 Nov rules (incentives, transport, additions, deductions) › a month with no incentive rows says so; a sheet missing its columns is reported, not silently skipped" classname="portal.e2e.test.js" time="1.2">
+</testcase>
+<testcase name="Revenue-share pay: the 25 Nov rules (incentives, transport, additions, deductions) › without the extra sheets (CSV or a plain workbook) the page works as before and tells how to add them" classname="portal.e2e.test.js" time="1.368">
+</testcase>
+<testcase name="Revenue-share pay: the 25 Nov rules (incentives, transport, additions, deductions) › the Excel export has the new columns" classname="portal.e2e.test.js" time="1.233">
+</testcase>
+<testcase name="Revenue-share pay: the 25 Nov rules (incentives, transport, additions, deductions) › the Excel export also has the team-lead and insurance columns" classname="portal.e2e.test.js" time="1.406">
+</testcase>
+<testcase name="Monthly pay: base, professional allowance and other allowance (25 Nov meeting) › payroll: the other allowance is paid as its own line, but leave deductions and overtime use base + professional allowance" classname="portal.e2e.test.js" time="0.792">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › leaves on 10/20 and starts a new job in November: months, dates, why health is charged or not, and the gap warning" classname="portal.e2e.test.js" time="1.569">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › a whole month: 30 days, with the amounts worked out by hand" classname="portal.e2e.test.js" time="0.71">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › a leaver withdrawn on the 18th: labor insurance and pension by 18/30, health for the whole month by default" classname="portal.e2e.test.js" time="0.748">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › enrolled part-way through the month, withdrawn on the last day, and dates outside the month" classname="portal.e2e.test.js" time="0.723">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › several months at once: each month on its own, the totals add up, and a month after withdrawal is zero" classname="portal.e2e.test.js" time="0.738">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › days follow the BLI examples exactly (30-day basis; 31st counts as 30th; February end)" classname="portal.e2e.test.js" time="0.759">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › labor insurance rounding follows the BLI way (each item rounded on its own, 4 decimals cut)" classname="portal.e2e.test.js" time="0.73">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › health insurance follows the NHI rule by default: whole month when enrolled, nothing in the month of withdrawal (unless withdrawn on the last day)" classname="portal.e2e.test.js" time="0.931">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › occupational-injury salary follows the BLI rule: floor 29,500, cap 72,800, same as labor in between, higher pay entered separately" classname="portal.e2e.test.js" time="0.794">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › problems are explained instead of giving a wrong number" classname="portal.e2e.test.js" time="0.721">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › typing a monthly pay picks the matching grades; the page shows the result and exports it" classname="portal.e2e.test.js" time="2.245">
+</testcase>
+<testcase name="Insurance estimate tool for leavers (25 Nov meeting) › the form shows a problem instead of a table, and the tool is available only where the payroll pages are" classname="portal.e2e.test.js" time="1.443">
+</testcase>
+<testcase name="Monthly pay: allowance roster (25 Nov meeting) › “其他” and “獎勵獎金” rows are paid as their own lines; the old name still imports; rows with problems are reported" classname="portal.e2e.test.js" time="1.13">
 </testcase>
 </testsuite>
 </testsuites>
