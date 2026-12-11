@@ -8,6 +8,7 @@
  */
 
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 
@@ -2258,7 +2259,19 @@ test.describe('Attendance squares in dark mode', () => {
 
 /* ================================================================ */
 test.describe('Mobile app (PWA) — mobile.html', () => {
-  const M = 'file://' + path.resolve(__dirname, '../mobile.html');
+  /* 用本機 http 伺服器開手機版，不用 file://：Chromium 在 file:// 下重新載入時，偶爾（量測：約 5–8%）讀不到剛寫進
+     localStorage 的資料，造成「打卡後重新載入打卡不見」；同一支程式走 http 連續 400 次都沒發生，正式網站是 https。 */
+  let server, M;
+  test.beforeAll(async () => {
+    const ROOT = path.resolve(__dirname, '..'), TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+    server = http.createServer((req, res) => {
+      const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html', file = path.join(ROOT, rel);
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(fs.readFileSync(file));
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r)); M = `http://127.0.0.1:${server.address().port}/mobile.html`;
+  });
+  test.afterAll(async () => { await new Promise(r => server.close(r)); });
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const openM = async page => { await page.goto(M); await expect(page.locator('#punchBtn')).toBeVisible(); };
   const tab = (page, t) => page.click(`[data-tab="${t}"]`);
