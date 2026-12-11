@@ -420,3 +420,5 @@ This flow is **manual** end to end; its individual steps are covered by the test
 - [ ] Backend (connected) leave and overtime forms take 小時＋分鐘: 2 小時 32 分 is saved and shown as 2 小時 32 分; quota/balance show minutes; 13 hours of overtime is refused (`overtime_over_12_hours`); minutes above 59 or zero duration are refused (`bad_duration`) — *covered by `server-minutes.test.js` and `backend-minutes.e2e.test.js`*
 
 - [ ] Phone demo (`mobile.html`) 請假: two boxes 小時 and 分鐘; 2 小時 32 分 shows as “2小時32分” and is listed that way; minutes 60 or a decimal, or 0 小時 0 分, are refused; two requests on one day that add up to more than 8 小時 are refused to the minute (152 + 329 = 481 分 refused, 152 + 328 allowed) — *covered by `mobile-hours.e2e.test.js`*
+
+- [ ] Desktop demo (`ltc-portal.html`) 請假: start/end times are typed as HH:MM; 09:15–11:47 reads “2小時32分”, 09:00–09:01 reads “1分”, 13:00–17:00 reads “4小時”; `9:15`, `25:00`, `09:60`, `abc` and empty show “請確認起訖時間”; the quick picks (全天／上午／下午) still fill the times; column sort reads 分 (“2小時30分” sorts as 2.5 h) — *covered by the new portal.e2e test*
