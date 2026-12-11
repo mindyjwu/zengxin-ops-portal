@@ -7,6 +7,7 @@ One folder, one source of truth. Point any Claude surface (chat, Cowork, Code) a
 | `/CLAUDE.md` | Project context + conventions (auto-read by Claude Code) |
 | `/docs/INDEX.md` | This map |
 | `/docs/DECISIONS.md` | Decision log + open questions (dated, one line each) |
+| `/docs/TRACEABILITY.md` | Meeting asks (12/3, 12/9) and owner instructions → what was built → which tests → what is missing, plus what the tests do not prove |
 | `/docs/links.md` | Every useful link: Drive docs, vendor pages, subsidy programs, meeting invites |
 | `/docs/deliverables/` | Exported Word/PDF files (cost analysis, meeting prep, estimation prompts) — name as `YYYY-MM-DD_topic_lang.docx` |
 | `/guide.html` | User guide (Traditional Chinese) with walkthrough links |
