@@ -416,4 +416,5 @@ This flow is **manual** end to end; its individual steps are covered by the test
 
 - [ ] v3.3: 線上申請 › 簽核路徑預覽 starts with 組織圖 V3 的簽核層級 — five block-and-arrow chains that all end at 管理者 → 老闆, a five-row table of supervisor positions, positions only (no names from the chart). 文件管理 › 系統說明 has 雲端方案比較: host table (AWS / Google Cloud / Azure), office-suite table (Google Workspace / Microsoft 365), a head-count calculator (300 → US$2,100 / US$4,200 a month; 2,000 → US$28,000), and the reminders. Version shows v3.3 and the revision date 2026-10-20.
 
+- [ ] Backend (connected): if the database connection is lost while the site is running, requests return an error (500) and the site keeps serving once the database is back; the server process does not exit — *covered by `server-async-safe.test.js`*
 - [ ] Backend (connected) leave and overtime forms take 小時＋分鐘: 2 小時 32 分 is saved and shown as 2 小時 32 分; quota/balance show minutes; 13 hours of overtime is refused (`overtime_over_12_hours`); minutes above 59 or zero duration are refused (`bad_duration`) — *covered by `server-minutes.test.js` and `backend-minutes.e2e.test.js`*

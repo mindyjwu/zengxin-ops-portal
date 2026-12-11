@@ -3,6 +3,7 @@
  * createApp 把資料庫與 Google 驗證做成參數傳進來，測試時可以換成假的。
  */
 const express = require('express');
+require('./async-safe');   // 非同步路由出錯要回 500，不能讓程序結束
 const { makeSession, readSession, parseCookies } = require('./auth');
 const { createLoginLimiter } = require('./rate-limit');
 const { can, requireCap, canViewPage, canEditPage, pageCode } = require('./permissions');
