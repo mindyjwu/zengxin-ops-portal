@@ -2983,7 +2983,7 @@ function workedHours(inT, outT, shift='day'){
   if(!inT||!outT) return 0;
   let m=toMin(outT)-toMin(inT); if(m<0) m+=1440;   // 下班早於上班 = 跨午夜
   if(SHIFT_TYPES[shift].lunch && toMin(inT)<=toMin(SHIFT.lunchS) && toMin(outT)>=toMin(SHIFT.lunchE)) m-=60;
-  return Math.max(0, Math.round(m/6)/10);
+  return Math.max(0, m)/60;                                // 精確到分鐘（以前四捨五入到 0.1 小時＝6 分鐘）
 }
 /* 本月每日打卡紀錄：系統資料 + 本次打卡 + 已核准補打卡 */
 function myMonthRows(mon=ymd(TODAY).slice(0,7)){
@@ -3027,7 +3027,7 @@ function viewMyHours(){
   return `
   <div class="grid">
     <div class="tiles">
-      <div class="tile"><span class="k">${esc(both('本月出勤工時','Hours worked this month'))}</span><span class="v">${fmtH(workedH)}</span><span class="d">${esc(both('小時','hours'))}</span></div>
+      <div class="tile"><span class="k">${esc(both('本月出勤工時','Hours worked this month'))}</span><span class="v">${fmtHM(workedH)}</span><span class="d">${esc(both('本月合計','month total'))}</span></div>
       <div class="tile"><span class="k">${esc(both('本月請假','Leave this month'))}</span><span class="v">${fmtDH(leaveH)}</span><span class="d">${esc(both('已核准的假','approved leave'))}</span></div>
       <div class="tile"><span class="k">${esc(both('本月加班','Overtime this month'))}</span><span class="v">${fmtHM(otH)}</span>
         <span class="d">${esc(both('上限 '+OT_MONTH_CAP_H+' 小時','cap '+OT_MONTH_CAP_H+' h'))}</span>
@@ -3056,7 +3056,7 @@ function myClock(rows){
       <span class="muted" style="font-size:12.5px">
         ${esc(both('今日','Today'))}：${esc(both('上班','in'))} <b class="mono">${lastIn?lastIn.time:'—'}</b> ·
         ${esc(both('下班','out'))} <b class="mono">${lastOut?lastOut.time:'—'}</b>
-        ${lastIn&&lastOut?` · ${esc(both('工時','worked'))} <b class="mono">${fmtH(workedHours(lastIn.time,lastOut.time))}</b> h`:''}
+        ${lastIn&&lastOut?` · ${esc(both('工時','worked'))} <b class="mono">${fmtHM(workedHours(lastIn.time,lastOut.time))}</b>`:''}
       </span>
     </div>
   </section>
@@ -3068,7 +3068,7 @@ function myClock(rows){
         <td class="mono">${r.date} <span class="muted">(${DOW[r.dow]})</span></td>
         <td>${r.shift?`<span class="chip ${SHIFT_TYPES[r.shift].cls}">${esc(both(SHIFT_TYPES[r.shift].zh,SHIFT_TYPES[r.shift].en))}</span>`:'—'}</td>
         <td class="mono">${r.inT||'—'}</td><td class="mono">${r.outT||'—'}</td>
-        <td class="num">${r.hours?fmtH(r.hours):'—'}</td>
+        <td class="num">${r.hours?fmtHM(r.hours):'—'}</td>
         <td class="num">${r.leaveH?fmtDH(r.leaveH):'—'}</td>
         <td>${r.status==='off'?`<span class="chip">${esc(both('排休','Rest day'))}</span>`
              : r.issues.length? r.issues.map(i=>`<span class="chip ${ISSUE[i].cls}">${esc(both(ISSUE[i].zh,ISSUE[i].en))}</span>`).join(' ')
@@ -3565,7 +3565,7 @@ function deskDayPanel(){
       ${r?`<dl class="kv">
         ${kvRow('班別','Shift', sh?esc(both(sh.zh,sh.en))+` <span class="mono muted">${sh.start}–${sh.end}</span>`:esc(r.status==='leave'?both('請假','On leave'):both('休假','Off')))}
         ${kvRow('上班 / 下班','In / out', `<span class="mono">${r.inT||'—'} / ${r.outT||'—'}</span>`)}
-        ${kvRow('工時','Hours', r.hours?fmtH(r.hours)+' h':'—')}
+        ${kvRow('工時','Hours', r.hours?fmtHM(r.hours):'—')}
         ${kvRow('請假時數','Leave hours', r.leaveH?fmtDH(r.leaveH):'—')}
         ${r.issues.length?kvRow('異常','Exceptions', r.issues.map(i=>`<span class="chip ${ISSUE[i].cls}">${esc(both(ISSUE[i].zh,ISSUE[i].en))}</span>`).join(' ')):''}
       </dl>`:`<div class="muted">${esc(both('尚無出勤資料','No attendance yet'))}</div>`}
@@ -3958,8 +3958,8 @@ function dqAtt(){
   const ot=OT_REQ.filter(o=>o.emp===u.id&&o.status==='approved'&&o.date.startsWith(mon)).reduce((a,o)=>a+o.hours,0);
   return `${monthBar('dqMonth', months, mon)}
     <div class="tiles">
-      <div class="tile"><span class="k">${esc(both('出勤工時','Hours worked'))}</span><span class="v">${fmtH(worked)}</span><span class="d">${esc(both('小時','hours'))}</span></div>
-      <div class="tile"><span class="k">${esc(both('請假','Leave'))}</span><span class="v">${fmtH(lv)}</span><span class="d">${esc(both('小時（已核准）','hours (approved)'))}</span></div>
+      <div class="tile"><span class="k">${esc(both('出勤工時','Hours worked'))}</span><span class="v">${fmtHM(worked)}</span><span class="d">${esc(both('本月合計','month total'))}</span></div>
+      <div class="tile"><span class="k">${esc(both('請假','Leave'))}</span><span class="v">${fmtDH(lv)}</span><span class="d">${esc(both('已核准','approved'))}</span></div>
       <div class="tile"><span class="k">${esc(both('加班','Overtime'))}</span><span class="v">${fmtHM(ot)}</span><span class="d">${esc(both('已核准','approved'))}</span></div>
       <div class="tile"><span class="k">${esc(both('出勤異常','Exceptions'))}</span><span class="v">${bad}</span><span class="d">${esc(both('天','days'))}</span></div>
     </div>
@@ -3970,7 +3970,7 @@ function dqAtt(){
           <td class="mono">${r.date} <span class="muted">(${DOW[r.dow]})</span>${HOLIDAYS[r.date]?` <span class="chip acc">${esc(HOLIDAYS[r.date])}</span>`:''}</td>
           <td>${r.shift?`<span class="chip ${SHIFT_TYPES[r.shift].cls}">${esc(both(SHIFT_TYPES[r.shift].zh,SHIFT_TYPES[r.shift].en))}</span>`:'—'}</td>
           <td class="mono">${r.inT||'—'}</td><td class="mono">${r.outT||'—'}</td>
-          <td class="num">${r.hours?fmtH(r.hours):'—'}</td><td class="num">${r.leaveH?fmtDH(r.leaveH):'—'}</td>
+          <td class="num">${r.hours?fmtHM(r.hours):'—'}</td><td class="num">${r.leaveH?fmtDH(r.leaveH):'—'}</td>
           <td>${r.status==='off'?`<span class="chip">${esc(r.dow===0?both('例假日','Day off'):both('休息日','Rest day'))}</span>`
             : r.status==='leave'?`<span class="chip info">${esc(both('請假','On leave'))}</span>`
             : r.issues.length?r.issues.map(i=>`<span class="chip ${ISSUE[i].cls}">${esc(both(ISSUE[i].zh,ISSUE[i].en))}</span>`).join(' ')
