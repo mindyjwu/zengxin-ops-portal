@@ -541,8 +541,31 @@ test.describe('My Hours', () => {
     await outBtn.click();
     await expect(today.locator('td').nth(3)).toHaveText('17:30');
     // 08:00–17:30 minus the 1 h lunch break
-    await expect(today.locator('td').nth(4)).toHaveText('8.5');
-    await expect(page.locator('.clockface')).toContainText('8.5');
+    await expect(today.locator('td').nth(4)).toHaveText('8小時30分');
+    await expect(page.locator('.clockface')).toContainText('8小時30分');
+  });
+
+  test('worked hours are to the minute: 08:07–17:30 is 8小時23分 (not 8.4), in the day row, the clock face and the month card', async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 8, 8, 8, 7));
+    await openPortal(page);
+    await go(page, 'hr', 'mylog');
+    await page.locator('[data-punch="in"]').click();
+    await page.clock.setFixedTime(new Date(2026, 8, 8, 17, 30));
+    await page.locator('[data-punch="out"]').click();
+    const today = page.locator('#view tbody tr').filter({ hasText: '2026-09-08' });
+    await expect(today.locator('td').nth(4)).toHaveText('8小時23分');
+    await expect(page.locator('.clockface')).toContainText('8小時23分');
+    await expect(page.locator('.tile', { hasText: '本月出勤工時' }).locator('.v')).toContainText('分');
+    await expect(page.locator('#view')).not.toContainText('8.4');
+    const r = await page.evaluate(() => ({ a: workedHours('08:07', '17:30') * 60, b: workedHours('09:00', '09:01') * 60, c: [0, 0.75, 8.3833, 40.5].map(fmtHM) }));
+    expect([Math.round(r.a), Math.round(r.b)]).toEqual([503, 1]);                       // 563 分 − 午休 60 分
+    expect(r.c).toEqual(['0小時', '45分', '8小時23分', '40小時30分']);
+    // 桌面的「個人出勤」頁：出勤工時卡片與每日列也用小時＋分鐘，請假卡片用天＋小時＋分鐘
+    const dq = await page.evaluate(() => { const h = document.createElement('div'); h.innerHTML = dqAtt(); return { tiles: [...h.querySelectorAll('.tile')].map(t => t.textContent.replace(/\s+/g, '')), cells: [...h.querySelectorAll('td.num')].map(t => t.textContent.trim()) }; });
+    expect(dq.tiles.find(t => t.startsWith('出勤工時'))).toMatch(/^出勤工時\d+(小時)?(\d+分)?本月合計$/);
+    expect(dq.tiles.join('|')).not.toMatch(/\d\.\d/);
+    expect(dq.tiles.find(t => t.startsWith('請假'))).toMatch(/^請假(\d+天)?(\d+小時)?(\d+分)?已核准$|^請假0小時已核准$/);   // 單位要寫出來，不能只剩數字
+    expect(dq.cells.join('|')).not.toMatch(/\d\.\d/);
   });
 
   test('clocking in and out in the same minute counts 0 h, not 24', async ({ page }) => {
