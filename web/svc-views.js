@@ -5,6 +5,7 @@ window.ZXViews.svc = async (ctx, tab) => {
   const NS = 'http://www.w3.org/2000/svg';
   const money = n => 'NT$' + Math.round(n).toLocaleString('en-US');
   const num1 = n => (+n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const hmin = hrs => { const m = Math.max(0, Math.round((+hrs || 0) * 60)), hh = Math.floor(m / 60), r = m % 60; return hh ? `${hh} 小時 ${r} 分` : `${r} 分`; };   // 服務時數：小時＋分鐘（伺服器存的是分鐘）
   const tabs = [['dash', '儀表板', true], ['workers', '居服員工時', true], ['import', '匯入', me.canSvcImport], ['pay', '拆帳制計薪', me.canSvcPay]];
   const cur = tab || 'dash';
   view.append(h('div', { class: 'tabs' }, ...tabs.filter(t => t[2]).map(([k, t]) => h('a', { href: '#/svc/' + k, 'aria-current': cur === k }, t))));
@@ -21,7 +22,7 @@ window.ZXViews.svc = async (ctx, tab) => {
     days.forEach((d, i) => {
       const bh = Math.max(2, d.hours / mx * (H - 4)), r = document.createElementNS(NS, 'rect');
       r.setAttribute('x', i * bw + 1); r.setAttribute('y', H - bh); r.setAttribute('width', Math.max(1, bw - 2)); r.setAttribute('height', bh); r.setAttribute('class', 'bar');
-      const t = document.createElementNS(NS, 'title'); t.textContent = `${d.day}：${num1(d.hours)} 小時`; r.append(t); svg.append(r);
+      const t = document.createElementNS(NS, 'title'); t.textContent = `${d.day}：${hmin(d.hours)}`; r.append(t); svg.append(r);
     });
     return svg;
   };
@@ -41,13 +42,13 @@ window.ZXViews.svc = async (ctx, tab) => {
       const maxItem = Math.max(1, ...d.topItems.map(i => i.hours)), maxB = Math.max(1, ...d.workerBuckets.map(b => b.workers));
       holder.append(
         d.partialMonth ? h('div', { class: 'msg warn' }, `注意：這個月的資料只到 ${d.partialMonth.lastDay}，不是整個月（月底 ${d.partialMonth.endOfMonth}）。人數與工時是到這天為止的累計，不能和整月比。`) : null,
-        h('div', { class: 'tiles' }, tile('服務人數', d.cases, '當月實際使用服務的人數'), tile('工時（小時）', num1(d.hours)), tile('居服員', d.workers), tile('每位居服員平均工時', d.avgPerWorker == null ? '—' : num1(d.avgPerWorker)), tile('每位個案平均工時', d.avgPerCase == null ? '—' : num1(d.avgPerCase)), tile('服務紀錄', d.rows)),
+        h('div', { class: 'tiles' }, tile('服務人數', d.cases, '當月實際使用服務的人數'), tile('工時', hmin(d.hours)), tile('居服員', d.workers), tile('每位居服員平均工時', d.avgPerWorker == null ? '—' : hmin(d.avgPerWorker)), tile('每位個案平均工時', d.avgPerCase == null ? '—' : hmin(d.avgPerCase)), tile('服務紀錄', d.rows)),
         h('section', { class: 'card' }, h('h2', {}, '每日工時（小時）'), dailyChart(d.daily), h('p', { class: 'muted' }, `${d.daily[0] ? d.daily[0].day : ''} ～ ${d.daily.length ? d.daily[d.daily.length - 1].day : ''}`)),
         h('div', { class: 'grid2' },
-          h('section', { class: 'card' }, h('h2', {}, '服務項目：工時前 8 名'), bars(d.topItems.map(i => [i.name, i.hours, maxItem, num1(i.hours)]))),
+          h('section', { class: 'card' }, h('h2', {}, '服務項目：工時前 8 名'), bars(d.topItems.map(i => [i.name, i.hours, maxItem, hmin(i.hours)]))),
           h('section', { class: 'card' }, h('h2', {}, '居服員工時分布（每人當月小時）'), bars(d.workerBuckets.map(b => [b.to == null ? b.from + '+ 小時' : `${b.from}–${b.to} 小時`, b.workers, maxB, b.workers + ' 位'])))),
-        h('section', { class: 'card' }, h('h2', {}, '服務單位'), h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ...['服務單位', '服務人數', '工時（小時）', '居服員'].map(t => h('th', {}, t)))),
-          h('tbody', {}, ...d.units.map(u => h('tr', {}, h('td', {}, u.unit), h('td', { class: 'num' }, u.cases), h('td', { class: 'num' }, num1(u.hours)), h('td', { class: 'num' }, u.workers))))))),
+        h('section', { class: 'card' }, h('h2', {}, '服務單位'), h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ...['服務單位', '服務人數', '工時', '居服員'].map(t => h('th', {}, t)))),
+          h('tbody', {}, ...d.units.map(u => h('tr', {}, h('td', {}, u.unit), h('td', { class: 'num' }, u.cases), h('td', { class: 'num' }, hmin(u.hours)), h('td', { class: 'num' }, u.workers))))))),
         h('section', { class: 'card' }, h('h2', {}, '資料品質與異常（整份檔案）'), h('div', { class: 'chips' }, flag('忘簽退', e.noOut || 0), flag('服務未遇', e.noShow || 0), flag('遲到', e.late || 0), flag('時數不足', e.short || 0), flag('服務時間為 0', e.zero || 0)),
           h('p', { class: 'muted' }, '工時＝打卡的服務時間加總；忘簽退與服務未遇先計入（10/20 會議）。個案姓名、身分證字號、案號不會送到伺服器，這裡只有彙總。匯入時間：' + fmt(d.importedAt))));
     };
@@ -66,7 +67,7 @@ window.ZXViews.svc = async (ctx, tab) => {
       const my = ++seq; body.textContent = '';
       const { data } = await api(`/api/svc/workers?month=${month}` + (dayIn.value ? '&day=' + dayIn.value : ''));
       if (my !== seq) return;
-      (data || []).forEach(w => body.append(h('tr', {}, h('td', {}, w.worker), h('td', { class: 'num' }, w.dayHours == null ? '—' : num1(w.dayHours)), h('td', { class: 'num' }, w.weekHours == null ? '—' : num1(w.weekHours)), h('td', { class: 'num' }, num1(w.hours)), h('td', { class: 'num' }, w.days),
+      (data || []).forEach(w => body.append(h('tr', {}, h('td', {}, w.worker), h('td', { class: 'num' }, w.dayHours == null ? '—' : hmin(w.dayHours)), h('td', { class: 'num' }, w.weekHours == null ? '—' : hmin(w.weekHours)), h('td', { class: 'num' }, hmin(w.hours)), h('td', { class: 'num' }, w.days),
         h('td', {}, h('span', { class: 'chip ' + MATCH[w.match.status][1] }, w.match.status === 'matched' ? '員編 ' + w.match.id : MATCH[w.match.status][0])))));
       if (!(data || []).length) body.append(h('tr', {}, h('td', { colspan: 6, class: 'muted' }, '沒有資料')));
     };

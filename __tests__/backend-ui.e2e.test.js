@@ -218,6 +218,26 @@ test.describe('connected web app', () => {
     await expect(emp.page.locator('#nav')).not.toContainText('時薪制');
     await emp.ctx.close();
   });
+  test('仁寶: service hours are shown as hours + minutes (52 + 100 minutes = 2 小時 32 分), never 2.5', async ({ browser }) => {
+    const head = '案號,服務項目代碼,服務項目類別,項目服務次數,居服員姓名,服務日期,服務時間長度(分),項目單價,加班類型,居住(區),服務單位,服務狀態';
+    const csv = [head, 'T-1,BA20,陪伴服務,1,測試員甲,2031-07-03,52,175,正常班,竹北市,機構一,已簽退', 'T-2,BA20,陪伴服務,1,測試員甲,2031-07-04,100,175,正常班,竹北市,機構一,已簽退'].join('\n');
+    const hr = await login(browser, 'manager@example.test');
+    await hr.page.goto(BASE + '/app.html#/svc/import');
+    await hr.page.setInputFiles('#svcFile', { name: 'svc.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + csv, 'utf8') });
+    await hr.page.click('#svcCommit');
+    await expect(hr.page.locator('.msg.ok')).toContainText('2031-07');
+    await hr.page.goto(BASE + '/app.html#/svc');
+    await hr.page.selectOption('#dmonth', '2031-07');
+    await expect(hr.page.locator('.tiles')).toContainText('2 小時 32 分');
+    await expect(hr.page.locator('.tiles')).not.toContainText('2.5');
+    await expect(hr.page.locator('table').first()).toContainText('2 小時 32 分');           // 服務單位表
+    await hr.page.goto(BASE + '/app.html#/svc/workers');
+    await hr.page.selectOption('#wmonth', '2031-07');
+    await expect(hr.page.locator('tbody')).toContainText('2 小時 32 分');                    // 居服員表：當月合計
+    await expect(hr.page.locator('tbody')).not.toContainText('2.5');
+    await hr.ctx.close();
+  });
+
   test('時薪制: 分鐘數由 Portal 用仁寶服務紀錄算，看不懂的加班類型要人資歸類，寫入後結果頁有數字', async ({ browser }) => {
     const head = '案號,服務項目代碼,服務項目類別,項目服務次數,居服員姓名,服務日期,服務時間長度(分),項目單價,加班類型,居住(區),服務單位,服務狀態';
     const L = (day, min, type) => `C-${day}-${type},BA20,陪伴服務,1,示範員工甲,${day},${min},175,${type},竹北市,機構一,已簽退`;
