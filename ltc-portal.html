@@ -5629,7 +5629,8 @@ function svcAggregate(rows){
   const mon={}, mu={}; Object.keys(A.mon).forEach(k=>{ mon[k]=sz(A.mon[k]); mu[k]={}; Object.keys(A.mu[k]).forEach(u=>{ mu[k][u]=sz(A.mu[k][u]); }); });
   return {rows:A.rows, skipped:A.skipped, cases:A.cases.size, items:A.items, who:A.who, from:ds[0], to:ds[ds.length-1], odd:A.odd, mon, mu, day:A.day, planMin:A.planMin, ot:A.ot, sp:spOut, noPrice:A.noPrice, bill:A.hasBill?A.bill:null};
 }
-const svcHr=m=>(m/60).toFixed(1);
+const svcHr=m=>(m/60).toFixed(1);                  // 只留給匯出用（小時，一位小數）
+const svcHm=m=>fmtHM((+m||0)/60);                   // 畫面上的服務時數：小時＋分鐘
 function svcWeekOf(d){ const t=new Date(d+'T00:00:00Z'), k=(t.getUTCDay()+6)%7, a=new Date(t-k*864e5), b=new Date(+a+6*864e5); return [a.toISOString().slice(0,10), b.toISOString().slice(0,10)]; }
 function svcDash(g,mo){
   const M=g.mon[mo]; if(!M) return '';
@@ -5646,20 +5647,20 @@ function svcDash(g,mo){
     <div class="card-b" style="display:grid;gap:14px">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px">
       ${tile('服務人數','People served',M.cases,both('當月實際使用服務的人數','distinct people that month'))}
-      ${tile('工時（小時）','Hours',svcHr(M.min),planH?both(`排班 ${planH.toFixed(1)}，差 ${diff>=0?'+':''}${diff.toFixed(1)}`,`planned ${planH.toFixed(1)}, diff ${diff>=0?'+':''}${diff.toFixed(1)}`):'')}
+      ${tile('工時','Hours',svcHm(M.min),planH?both(`排班 ${fmtHM(planH)}，差 ${diff>=0?'+':'-'}${fmtHM(Math.abs(diff))}`,`planned ${fmtHM(planH)}, diff ${diff>=0?'+':'-'}${fmtHM(Math.abs(diff))}`):'')}
       ${tile('居服員','Workers',M.who,'')}
-      ${tile('每位居服員平均工時','Avg hours per worker',M.who?svcHr(M.min/M.who):'—','')}
-      ${tile('每位個案平均工時','Avg hours per person',M.cases?svcHr(M.min/M.cases):'—','')}
+      ${tile('每位居服員平均工時','Avg hours per worker',M.who?svcHm(M.min/M.who):'—','')}
+      ${tile('每位個案平均工時','Avg hours per person',M.cases?svcHm(M.min/M.cases):'—','')}
       ${tile('服務紀錄','Records',M.rows,'')}
     </div>
     ${part?`<div class="note warn">${esc(both(`注意：這份檔案只到 ${last}，不是整個月（月底 ${eom}）。人數與工時都只是到這天為止的累計，不能和整月比。`,`Note: this file ends on ${last}, not the end of the month (${eom}). People and hours are totals up to that day and not comparable with a full month.`))}</div>`:''}
     <div class="eyebrow">${esc(both('每日工時（小時）','Hours per day'))}</div>
     <div role="img" aria-label="${esc(both('每日工時長條圖','Bar chart of hours per day'))}" style="display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line,#ccc)">
-      ${days.map(d=>`<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:100%" title="${esc(d+'：'+svcHr(g.day[d].min)+' 小時')}"><div style="background:var(--accent,#2f6f5e);height:${Math.max(2,Math.round(g.day[d].min/mx*100))}%;border-radius:3px 3px 0 0"></div></div>`).join('')}</div>
-    <div style="display:flex;justify-content:space-between;font-size:11px" class="muted"><span>${esc(days[0]||'')}</span><span>${esc(both('最高','Peak'))} ${svcHr(mx)} ${esc(both('小時','h'))}</span><span>${esc(days[days.length-1]||'')}</span></div>
+      ${days.map(d=>`<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;height:100%" title="${esc(d+'：'+svcHm(g.day[d].min))}"><div style="background:var(--accent,#2f6f5e);height:${Math.max(2,Math.round(g.day[d].min/mx*100))}%;border-radius:3px 3px 0 0"></div></div>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;font-size:11px" class="muted"><span>${esc(days[0]||'')}</span><span>${esc(both('最高','Peak'))} ${svcHm(mx)}</span><span>${esc(days[days.length-1]||'')}</span></div>
     <div class="eyebrow">${esc(both('服務項目：工時前 8 名','Top 8 service items by hours'))}</div>
     <div style="display:grid;grid-template-columns:minmax(80px,140px) 1fr auto;gap:6px 10px;align-items:center;font-size:13px">
-      ${top.map(([k,o])=>`<span>${esc(k)}</span>${hbar(o.min/tm*100,k+' '+svcHr(o.min))}<span class="num">${svcHr(o.min)}</span>`).join('')}</div>
+      ${top.map(([k,o])=>`<span>${esc(k)}</span>${hbar(o.min/tm*100,k+' '+svcHm(o.min))}<span class="num">${svcHm(o.min)}</span>`).join('')}</div>
     <div class="eyebrow">${esc(both('居服員工時分布（每人當月小時）','Workers by monthly hours'))}</div>
     <div style="display:grid;grid-template-columns:minmax(80px,140px) 1fr auto;gap:6px 10px;align-items:center;font-size:13px">
       ${hist.map(h=>`<span>${h.b>1e8?h.a+'+':h.a+'–'+h.b} ${esc(both('小時','h'))}</span>${hbar(h.n/hm*100,h.n+' 位')}<span class="num">${h.n} ${esc(both('位','workers'))}</span>`).join('')}</div>
@@ -5684,11 +5685,11 @@ function svcImpView(g){
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label for="svcMonth" class="muted" style="font-size:12.5px">${esc(both('月份','Month'))}</label>
     <select id="svcMonth">${months.map(m=>`<option value="${m}" ${m===mo?'selected':''}>${m}</option>`).join('')}</select>
     <span class="muted" style="font-size:12.5px">${esc(both('服務人數 ＝ 當月實際使用服務的人數（不重複），不區分結案或暫停（10/20 會議）','People served = people who actually used a service that month (distinct), closed or suspended cases not distinguished (20 Oct meeting)'))}</span></div>
-  <div class="todostrip"><span class="chip acc">${esc(both('服務人數','People served'))}：${M.cases}</span><span class="chip">${esc(both('工時（小時）','Hours'))}：${svcHr(M.min)}</span><span class="chip">${esc(both('居服員','Workers'))}：${M.who}</span><span class="chip">${esc(both('服務紀錄','Records'))}：${M.rows}</span></div>
-  <div class="tablewrap"><table class="todotbl" id="svcUnits"><thead><tr><th>${bi('服務單位','Service unit')}</th><th>${bi('服務人數','People served')}</th><th>${bi('工時（小時）','Hours')}</th><th>${bi('居服員','Workers')}</th><th>${bi('每位居服員平均工時','Avg hours per worker')}</th></tr></thead>
-    <tbody>${units.map(([u,v])=>`<tr><td>${esc(u)}</td><td class="num">${v.cases}</td><td class="num">${svcHr(v.min)}</td><td class="num">${v.who}</td><td class="num">${v.who?svcHr(v.min/v.who):'—'}</td></tr>`).join('')}
-    <tr><td><b>${esc(both('合計','Total'))}</b></td><td class="num"><b>${M.cases}</b></td><td class="num"><b>${svcHr(M.min)}</b></td><td class="num"><b>${M.who}</b></td><td class="num"><b>${M.who?svcHr(M.min/M.who):'—'}</b></td></tr></tbody></table></div>
-  ${months.length>1?`<div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('月份','Month')}</th><th>${bi('服務人數','People served')}</th><th>${bi('工時（小時）','Hours')}</th></tr></thead><tbody>${months.map(m=>`<tr><td class="mono">${m}</td><td class="num">${g.mon[m].cases}</td><td class="num">${svcHr(g.mon[m].min)}</td></tr>`).join('')}</tbody></table></div>`:''}
+  <div class="todostrip"><span class="chip acc">${esc(both('服務人數','People served'))}：${M.cases}</span><span class="chip">${esc(both('工時','Hours'))}：${svcHm(M.min)}</span><span class="chip">${esc(both('居服員','Workers'))}：${M.who}</span><span class="chip">${esc(both('服務紀錄','Records'))}：${M.rows}</span></div>
+  <div class="tablewrap"><table class="todotbl" id="svcUnits"><thead><tr><th>${bi('服務單位','Service unit')}</th><th>${bi('服務人數','People served')}</th><th>${bi('工時','Hours')}</th><th>${bi('居服員','Workers')}</th><th>${bi('每位居服員平均工時','Avg hours per worker')}</th></tr></thead>
+    <tbody>${units.map(([u,v])=>`<tr><td>${esc(u)}</td><td class="num">${v.cases}</td><td class="num">${svcHm(v.min)}</td><td class="num">${v.who}</td><td class="num">${v.who?svcHm(v.min/v.who):'—'}</td></tr>`).join('')}
+    <tr><td><b>${esc(both('合計','Total'))}</b></td><td class="num"><b>${M.cases}</b></td><td class="num"><b>${svcHm(M.min)}</b></td><td class="num"><b>${M.who}</b></td><td class="num"><b>${M.who?svcHm(M.min/M.who):'—'}</b></td></tr></tbody></table></div>
+  ${months.length>1?`<div class="tablewrap"><table class="todotbl"><thead><tr><th>${bi('月份','Month')}</th><th>${bi('服務人數','People served')}</th><th>${bi('工時','Hours')}</th></tr></thead><tbody>${months.map(m=>`<tr><td class="mono">${m}</td><td class="num">${g.mon[m].cases}</td><td class="num">${svcHm(g.mon[m].min)}</td></tr>`).join('')}</tbody></table></div>`:''}
   <div class="muted" style="font-size:12.5px">${esc(both('第一版以居家服務為主；日照與 A 個管之後階段再導入（10/21 會議紀錄）。之後會做成可直接在 Portal 查看的 dashboard，先給團隊試用、收集回饋。','The first version centres on home care; day care and A-unit case management come in a later phase (21 Oct meeting notes). It will later become a dashboard in the portal; the team tries this version first and gives feedback.'))}</div>`;
   return svcDash(g,mo)+summary+`
   <div class="eyebrow">${esc(both('明細（整份檔案）','Detail (whole file)'))}</div>
@@ -5697,21 +5698,21 @@ function svcImpView(g){
     <span class="chip">${esc(both('服務紀錄','Records'))}：${g.rows}</span>
     <span class="chip">${esc(both('期間','Period'))}：${esc(g.from)} ~ ${esc(g.to)}</span>
     <span class="chip">${esc(both('居服員','Workers'))}：${names.length}</span>
-    <span class="chip">${esc(both('總工時','Total hours'))}：${svcHr(totMin)}</span>
+    <span class="chip">${esc(both('總工時','Total hours'))}：${svcHm(totMin)}</span>
   </div>
   ${g.skipped.length?`<div class="note">${esc(both(`有 ${g.skipped.length} 列缺居服員、日期或時數，沒有計入（Excel 列號：${g.skipped.slice(0,15).join('、')}${g.skipped.length>15?' …':''}）。`,`${g.skipped.length} rows lack a worker, date or minutes and were left out (Excel rows: ${g.skipped.slice(0,15).join(', ')}${g.skipped.length>15?' …':''}).`))}</div>`:''}
   ${(g.odd.noOut||g.odd.noShow)?`<div class="muted" style="font-size:12.5px">${esc(both(`其中「忘簽退」${g.odd.noOut} 列、「服務未遇」${g.odd.noShow} 列，目前仍計入工時，要不要排除待確認。`,`${g.odd.noOut} “forgot sign-out” and ${g.odd.noShow} “client not home” rows are still counted; whether to exclude them is to be confirmed.`))}</div>`:''}
   <div class="eyebrow">${esc(both('每個服務項目的使用比例','Share of use per service item'))}</div>
   <div class="tablewrap"><table class="cetable"><thead><tr><th>${esc(both('服務項目','Service item'))}</th><th>${esc(both('次數','Times'))}</th><th>${esc(both('次數占比','% of times'))}</th><th>${esc(both('時數','Hours'))}</th><th>${esc(both('時數占比','% of hours'))}</th></tr></thead><tbody>
-    ${items.map(([k,o])=>{ const a=totN?o.n/totN*100:0, b=totMin?o.min/totMin*100:0; return `<tr><td>${esc(k)}</td><td>${o.n}</td><td>${bar(a)} ${a.toFixed(1)}%</td><td>${svcHr(o.min)}</td><td>${bar(b)} ${b.toFixed(1)}%</td></tr>`; }).join('')}
+    ${items.map(([k,o])=>{ const a=totN?o.n/totN*100:0, b=totMin?o.min/totMin*100:0; return `<tr><td>${esc(k)}</td><td>${o.n}</td><td>${bar(a)} ${a.toFixed(1)}%</td><td>${svcHm(o.min)}</td><td>${bar(b)} ${b.toFixed(1)}%</td></tr>`; }).join('')}
   </tbody></table></div>
-  <div class="eyebrow">${esc(both('每位居服員的工時（小時）','Hours per home-care worker'))}</div>
+  <div class="eyebrow">${esc(both('每位居服員的工時','Hours per home-care worker'))}</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label for="svcDay" class="muted" style="font-size:12.5px">${esc(both('看哪一天／哪一週','Day / week to show'))}</label>
     <input type="date" id="svcDay" value="${esc(day)}" min="${esc(g.from)}" max="${esc(g.to)}">
     <span class="muted" style="font-size:12.5px">${esc(both(`週 = ${w0} ~ ${w1}（週一到週日）`,`Week = ${w0} ~ ${w1} (Mon–Sun)`))}</span>
     <button class="btn" id="svcXlsx">${esc(both('匯出彙總 Excel','Export summary Excel'))}</button></div>
   <div class="tablewrap" style="max-height:420px;overflow:auto"><table class="cetable"><thead><tr><th>${esc(both('居服員','Worker'))}</th><th>${esc(both('當日','Day'))}</th><th>${esc(both('當週','Week'))}</th><th>${esc(both('累積','Cumulative'))}</th><th>${esc(both('出勤天數','Days worked'))}</th><th>${esc(both('對到 Portal 員工','Matched employee'))}</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${svcHr(r.dm)}</td><td>${svcHr(r.wm)}</td><td>${svcHr(r.tm)}</td><td>${r.days}</td><td>${esc(r.match)}</td></tr>`).join('')}
+    ${rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${svcHm(r.dm)}</td><td>${svcHm(r.wm)}</td><td>${svcHm(r.tm)}</td><td>${r.days}</td><td>${esc(r.match)}</td></tr>`).join('')}
   </tbody></table></div>
   <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both(`工時 = 「打卡紀錄」的服務時間長度（分）加總。姓名比對：${matched} / ${names.length} 位對到 Portal 員工（示範員工為虛構，所以多半對不到；正式版建議仁寶匯出加員工編號欄）。`,
     `Hours = sum of the clock-in “service minutes”. Name matching: ${matched} / ${names.length} workers matched to portal staff (demo staff are fictional, so most will not match; the real version should add an employee-number column to the 仁寶 export).`))}</div>`;

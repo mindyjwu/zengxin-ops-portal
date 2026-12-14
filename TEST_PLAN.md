@@ -430,3 +430,5 @@ This flow is **manual** end to end; its individual steps are covered by the test
 - [ ] Desktop demo overtime: in 我的工時 › 加班 the time boxes take single minutes; 18:00–20:32 reads “2小時32分”, 17:00–17:45 reads “45分”, 17:00–20:00 reads “3小時”; after submitting, the toast, 表單追蹤 list and the month counter show the same wording (never 2.5) — *covered by the new portal.e2e test*
 
 - [ ] Desktop demo worked hours: punch in 08:07 and out 17:30 → the day row, the clock face and the month card read “8小時23分” (never 8.4); 個人出勤 shows the same wording and its leave card shows days/hours/minutes — *covered by the new portal.e2e test*. Check by eye that the demo pay run's regular hours still look sensible after the exact-minute change
+
+- [ ] 仁寶 service hours (desktop demo and connected site): two services of 52 and 100 minutes in one month read “2小時32分” (demo) / “2 小時 32 分” (connected) in the month tile, the units table, the worker table and the chart tooltips — never 2.5; the demo's summary Excel still shows hours with one decimal — *covered by new tests in portal.e2e and backend-ui.e2e*

@@ -2096,13 +2096,13 @@ test.describe('仁寶 service-record import (synthetic data only)', () => {
     await expect(v).toContainText('服務人數：3');      // T-001, T-002, T-003（T-004 缺居服員被略過）
     await expect(v).toContainText('服務紀錄：4');
     await expect(v).toContainText('居服員：2');
-    await expect(v).toContainText('總工時：3.5');            // 210 分鐘
+    await expect(v).toContainText('總工時：3小時30分');            // 210 分鐘
     await expect(v).toContainText('有 1 列缺居服員');
     await expect(v).toContainText('「忘簽退」1 列');
     const itemRow = v.locator('tbody tr', { hasText: '陪伴服務' }).first();
     await expect(itemRow).toContainText('75.0%');                        // 3 / 4 次
     const jia = v.locator('tbody tr', { hasText: '測試員甲' });
-    await expect(jia).toContainText('2.0');                              // 累積 120 分
+    await expect(jia).toContainText('2小時');                              // 累積 120 分
     await expect(jia).toContainText('未對到');                           // 示範員工是虛構的，不會對到
   });
 
@@ -2110,11 +2110,22 @@ test.describe('仁寶 service-record import (synthetic data only)', () => {
     await importSample(page, [...SAMPLE, ...rows]);
     await page.fill('#svcDay', '2026-10-06');
     const jia = page.locator('#view tbody tr', { hasText: '測試員甲' });
-    await expect(jia.locator('td').nth(1)).toHaveText('0.5');            // 當日 30 分
-    await expect(jia.locator('td').nth(2)).toHaveText('1.5');            // 10/5–10/11 週：60+30
+    await expect(jia.locator('td').nth(1)).toHaveText('30分');            // 當日 30 分
+    await expect(jia.locator('td').nth(2)).toHaveText('1小時30分');            // 10/5–10/11 週：60+30
     expect(await page.evaluate(() => JSON.stringify(Object.keys(localStorage)))).not.toMatch(/svc/);
     await page.click('#svcClear');
     await expect(page.locator('#svcDay')).toHaveCount(0);
+  });
+
+  test('service hours are hours + minutes: 52 + 100 minutes read 2小時32分 in the totals, the units table and the worker table (never 2.5)', async ({ page }) => {
+    await importSample(page, [...SAMPLE,
+      ['1', 'T-001', '陪伴服務', '1', '2026-10-05', '已簽退', '測試員丙', '', '', '2026-10-05', '52'],
+      ['2', 'T-001', '陪伴服務', '1', '2026-10-06', '已簽退', '測試員丙', '', '', '2026-10-06', '100']]);
+    const v = page.locator('#view');
+    await expect(v).toContainText('總工時：2小時32分');
+    await expect(v.locator('tbody tr', { hasText: '測試員丙' })).toContainText('2小時32分');
+    await expect(v).not.toContainText('2.5');
+    await expect(v).not.toContainText('2.6');
   });
 
   test('a file without the required columns gives a clear message', async ({ page }) => {
@@ -2733,9 +2744,9 @@ test.describe('仁寶 import accepts .csv', () => {
     await expect(v).toContainText('服務人數：2');
     await expect(v).toContainText('服務紀錄：2');
     await expect(v).toContainText('居服員：2');
-    await expect(v).toContainText('總工時：2.5');                      // 150 分鐘
+    await expect(v).toContainText('總工時：2小時30分');                      // 150 分鐘
     await expect(v).toContainText('協助沐浴,洗頭');                    // 引號裡的逗號不會把欄位切開
-    await expect(v.locator('tbody tr', { hasText: '測試員甲' })).toContainText('1.0');
+    await expect(v.locator('tbody tr', { hasText: '測試員甲' })).toContainText('1小時');
   };
   test('UTF-8 csv with BOM, CRLF, quoted commas and slash dates', async ({ page }) => {
     await openCase(page);
@@ -2955,9 +2966,9 @@ test.describe('10/20 meeting: org tree, approval forms, 仁寶 summary', () => {
     await expect(units.filter({ hasText: '機構一' })).toContainText('2');                 // 10 月機構一：T-002、T-003
     await expect(units.filter({ hasText: '機構二' })).toContainText('1');
     await expect(units.filter({ hasText: '合計' })).toContainText('2');                   // 當月不重複人數 = 2（T-002 只算一次）
-    await expect(units.filter({ hasText: '合計' })).toContainText('3.0');                 // (90+30+60) 分 = 3.0 小時：忘簽退與服務未遇都計入
+    await expect(units.filter({ hasText: '合計' })).toContainText('3小時');                 // (90+30+60) 分 = 3 小時：忘簽退與服務未遇都計入
     await page.selectOption('#svcMonth', '2026-09');
-    await expect(page.locator('#svcUnits tbody tr', { hasText: '合計' })).toContainText('1.0');
+    await expect(page.locator('#svcUnits tbody tr', { hasText: '合計' })).toContainText('1小時');
     await expect(page.locator('#svcDecided')).toContainText('不區分結案或暫停');
     await expect(page.locator('#svcDecided')).toContainText('先計入居服員工時');
     await expect(page.locator('#svcDecided')).toContainText('姓名後加「2」');
@@ -3291,7 +3302,7 @@ test.describe('仁寶 dashboard, first version (22 Oct)', () => {
     const d = page.locator('#svcDash');
     await expect(d).toContainText('居家服務儀表板（第一版）');
     await expect(d).toContainText('3');                                  // 服務人數
-    await expect(d).toContainText('3.0');                                // (60+90+30+0) 分 = 3.0 小時
+    await expect(d).toContainText('3小時');                                // (60+90+30+0) 分 = 3 小時
     await expect(d).toContainText('忘簽退：1');
     await expect(d).toContainText('服務未遇：1');
     await expect(d).toContainText('遲到：1');
