@@ -70,6 +70,12 @@ describe('deploy.sh (dry run)', () => {
     expect(sh('scripts/gcp/deploy.sh', BASE, [IMG]).stdout).not.toContain('BOOTSTRAP_ADMIN_EMAIL');
     expect(sh('scripts/gcp/deploy.sh', { ...BASE, BOOTSTRAP_ADMIN_EMAIL: 'boss@example.com' }, [IMG]).stdout).toContain('@BOOTSTRAP_ADMIN_EMAIL=boss@example.com');
   });
+  test('concurrency per instance defaults to 10 (uploads are held in memory), can be set 1–80, and bad values are refused', () => {
+    expect(sh('scripts/gcp/deploy.sh', BASE, [IMG]).stdout).toMatch(/--concurrency 10 /);
+    expect(sh('scripts/gcp/deploy.sh', { ...BASE, CONCURRENCY: '20' }, [IMG]).stdout).toMatch(/--concurrency 20 /);
+    expect(sh('scripts/gcp/deploy.sh', { ...BASE, CONCURRENCY: '80' }, [IMG]).stdout).toMatch(/--concurrency 80 /);
+    for (const bad of ['0', '81', 'abc', '10.5', '-3', ' ']) { const r = sh('scripts/gcp/deploy.sh', { ...BASE, CONCURRENCY: bad }, [IMG]); expect(r.status).not.toBe(0); expect(r.stderr).toContain('CONCURRENCY'); }
+  });
   test('it refuses to run without the settings that would make the site unsafe', () => {
     for (const k of ['ALLOWED_DOMAIN', 'PORTAL_URL', 'GOOGLE_CLIENT_ID']) { const r = sh('scripts/gcp/deploy.sh', { ...BASE, [k]: '' }, [IMG]); expect(r.status).not.toBe(0); expect(r.stderr).toContain(k); }
     expect(sh('scripts/gcp/deploy.sh', BASE, []).status).not.toBe(0);

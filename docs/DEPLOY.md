@@ -51,6 +51,8 @@ GitHub（程式庫）─ GitHub Actions ─(免金鑰登入)─▶ Artifact Regi
 | Artifact Registry、Secret Manager、Cloud Storage、Scheduler | 合計不到 US$ 3 |
 | **合計** | **約 US$ 35–50（約 NT$ 1,100–1,600）** |
 
+每個實例同時處理的請求數 `CONCURRENCY`（預設 10，可設 1–80）：附件上傳時整個檔案會先放在記憶體，記憶體是 512Mi，所以不用 Cloud Run 預設的 80。粗略算法：基本用量約 150 MB，加上「同時上傳數 × 單檔上限（`MAX_UPLOAD_MB`，預設 10）× 約 2」必須小於記憶體；預設 10 × 10 MB × 2 + 150 MB ≈ 350 MB，有餘裕。把單檔上限調大、或把 `CONCURRENCY` 調高之前，請先把 `--memory` 一併調高（例如 1Gi）。這是我的估算，還沒有用真實流量量過。
+
 可以降低：`MIN_INSTANCES=0`（第一個請求會慢約 1 秒）。可以提高可用性：Cloud SQL 改「高可用」（費用約 2 倍）。已設預算提醒（50%、90%、100%）。
 
 ## 資安設計（為什麼這樣做）與已知限制
