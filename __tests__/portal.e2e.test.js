@@ -3625,7 +3625,7 @@ test.describe('Server-side permission rules match the website (4 Nov)', () => {
     expect(await page.evaluate(() => JSON.parse(JSON.stringify(OX_DEFAULT)))).toEqual(srvCfg);
     /* 同一批輸入（固定的偽亂數）：網站與伺服器算出來的每一項都要一樣 */
     let s = 12345; const rnd = n => { s = (s * 1103515245 + 12345) % 2147483648; return s % n; };
-    const cases = Array.from({ length: 60 }, () => ({ early: rnd(2) === 1, regMin: rnd(2) ? 7200 - 40 + rnd(80) : rnd(12000), trWd: rnd(900), trHol: rnd(300), trNh: rnd(200),
+    const cases = Array.from({ length: 60 }, () => ({ early: rnd(2) === 1, regMin: rnd(2) ? 6600 - 40 + rnd(80) : rnd(12000), trWd: rnd(900), trHol: rnd(300), trNh: rnd(200),
       ot: Array.from({ length: 14 }, () => (rnd(3) === 0 ? rnd(400) : 0)), aa05: rnd(5), aa06: rnd(5), aa11: rnd(9), rural: rnd(2) * 600, short: rnd(2) * 1000, labor: rnd(800), health: rnd(500), pension: rnd(300), otherDed: rnd(100) }));
     const site = await page.evaluate(cs => cs.map(c => { const r = oxPay(oxCfg(), Object.assign(oxBlank(), c), c.early); return [r.rate, r.judgeMin, r.base, r.transfer, r.aa, r.manual, r.A, r.B, r.C, r.net, r.segs.map(x => x.amt), r.warn.length]; }), cases);
     const srv = cases.map(c => { const r = E.pay(E.DEFAULT_CONFIG, Object.assign(E.blankRow(), c), c.early); return [r.rate, r.judgeMin, r.base, r.transfer, r.aa, r.manual, r.A, r.B, r.C, r.net, r.segs.map(x => x.amt), r.warn.length]; });
