@@ -32,6 +32,8 @@ async function populate(db) {
   await hr.post('/auth/dev-login').send({ email: 'hr@example.test' });
   const row = { empNo: 'J020003', name: '示範員工甲', early: false, regMin: 6000, trWd: 1200, ot: Array(14).fill(0), aa05: 0, aa06: 0, aa11: 0, aaFixed: 0, rural: 0, intro: 0, open: 0, other: 0, short: 0, labor: 600, health: 400, pension: 0, otherDed: 0, refRate: null };
   await hr.post('/api/pay/hourly/rows').send({ month: '2026-10', mode: 'replace', rows: [row] });
+  const rules = (await hr.get('/api/pay/hourly/rules?month=2026-10')).body.config;                                  // 真實規則不在程式裡：沒輸入規則不能發布，所以先輸入一版（這裡用範例規則的內容）
+  expect((await hr.put('/api/pay/hourly/rules').send({ effectiveFrom: '2026-01', config: rules })).status).toBe(201);
   await hr.post('/api/pay/hourly/publish').send({ month: '2026-10' });
   await hr.post('/api/pay/salary/entries').send({ empNo: 'J020003', kind: 'hire', effectiveFrom: '2024-01-01', baseSalary: 30000, professionalAllowance: 2000, reason: '到職定薪' });
 }
