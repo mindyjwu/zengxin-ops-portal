@@ -57,7 +57,10 @@ runq gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER_SA" --role=ro
 
 say "附件與檔案：私有的 Cloud Storage 儲存桶（診斷證明、政府公告 PDF 原始檔）；只有執行用服務帳號能讀寫，不開放公開存取"
 exists gcloud storage buckets describe "gs://$FILES_BUCKET" || run gcloud storage buckets create "gs://$FILES_BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
-runq gcloud storage buckets add-iam-policy-binding "gs://$FILES_BUCKET" --member="serviceAccount:$RUNTIME_SA" --role=roles/storage.objectUser
+runq gcloud storage buckets update "gs://$FILES_BUCKET" --soft-delete-duration=30d   # 誤刪或被惡意刪除的檔案 30 天內救得回來（預設只有 7 天）；12/14 決定，設計見 docs/ATTACHMENT_BACKUP.md
+# 程式只需要「新增」與「讀取」：不給刪除與覆蓋的權限，即使程式被攻破也刪不掉附件（程式寫入本來就有「已存在就拒絕」）
+runq gcloud storage buckets add-iam-policy-binding "gs://$FILES_BUCKET" --member="serviceAccount:$RUNTIME_SA" --role=roles/storage.objectCreator
+runq gcloud storage buckets add-iam-policy-binding "gs://$FILES_BUCKET" --member="serviceAccount:$RUNTIME_SA" --role=roles/storage.objectViewer
 
 say "備份：每週把整個資料庫匯出到私有的 Cloud Storage（保留 90 天），與 Cloud SQL 自動備份是兩層"
 exists gcloud storage buckets describe "gs://$BACKUP_BUCKET" || run gcloud storage buckets create "gs://$BACKUP_BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention

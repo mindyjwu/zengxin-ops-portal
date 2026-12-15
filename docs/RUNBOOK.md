@@ -27,6 +27,13 @@ gcloud run revisions list --service zengxin-portal --region asia-east1
 | Cloud SQL 時間點還原 | 交易紀錄，可以回到任何一分鐘 | 7 天 | 幾分鐘 |
 | 每週匯出到 Cloud Storage | `gs://專案-zengxin-backups/portal-weekly.sql.gz`（週日 04:00 台北，私有、有版本、保留 90 天） | 90 天 | 7 天 |
 
+**附件檔案（診斷證明等，在另一個儲存桶 `專案-zengxin-files`）——設計見 `docs/ATTACHMENT_BACKUP.md`**
+- 保護：軟刪除 30 天（`setup.sh` 設定）；程式的服務帳號只有「新增」與「讀取」權限，沒有刪除與覆蓋；附件保存期限 7 年。**第二份副本與保留政策還沒做。**
+- **每週對帳（人資看結果，技術問題通知系統管理員）**：`DATABASE_URL=… STORAGE_DRIVER=gcs STORAGE_BUCKET=… node scripts/verify-attachments.js`（`--json` 輸出結構化結果）。結束碼 0 正常、1 有缺檔／大小不符／內容被改、2 無法執行。**排程與告警還沒設，目前要手動跑。**
+- 出現「檔案不見了」或「內容和上傳時不一樣」：到儲存桶找軟刪除的版本（30 天內）還原成新的現行物件（`gcloud storage restore`，還原後是 Standard 等級）；還原後重跑對帳確認；補不回來的，由人資聯絡員工補件，並在稽核紀錄寫明。
+- 「多出的檔案」只是提醒（上傳到一半，或資料庫還原到比較早的時間），不用急；程式沒有刪除權限，不會自己清。
+- 資料庫還原到較早時間之後，一定要跑一次對帳。
+
 **還原演練（每季一次；第一次上線後立刻做一次）**——永遠還原到「新的」實例，不要動正式的：
 ```bash
 # 1) 時間點還原：複製出一個新實例，資料回到指定時間（UTC）
