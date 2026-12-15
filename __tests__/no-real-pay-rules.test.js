@@ -47,7 +47,8 @@ function trackedTextFiles() {
   let list;
   try { list = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, maxBuffer: 1 << 26 }).toString('utf8').split('\0').filter(Boolean); }
   catch (e) { list = []; const walk = d => { for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) { const rel = path.join(d, f.name); if (f.isDirectory()) { if (!SKIP.test(rel + '/')) walk(rel); } else list.push(rel); } }; walk('.'); }
-  return list.filter(f => !SKIP.test(f) && !BINARY.test(f) && !/^__tests__\/fixtures\//.test(f) && fs.existsSync(path.join(ROOT, f)));
+  // 這支測試自己要放「偵測器的假例子」，所以不掃它自己（它只含假數字，內容由上面的偵測器測試把關）
+  return list.filter(f => f !== '__tests__/no-real-pay-rules.test.js' && !SKIP.test(f) && !BINARY.test(f) && !/^__tests__\/fixtures\//.test(f) && fs.existsSync(path.join(ROOT, f)));
 }
 
 describe('the detector itself (fake numbers only)', () => {
