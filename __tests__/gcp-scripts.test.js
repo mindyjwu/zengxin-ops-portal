@@ -27,7 +27,9 @@ describe('setup.sh (dry run)', () => {
   test('there is a private bucket for attachments, and only the runtime account can use it', () => {
     expect(out).toContain('storage.googleapis.com');
     expect(out).toContain('gcloud storage buckets create gs://zengxin-test-zengxin-files --location=asia-east1 --uniform-bucket-level-access --public-access-prevention');
-    expect(out).toContain('gcloud storage buckets add-iam-policy-binding gs://zengxin-test-zengxin-files --member=serviceAccount:zengxin-run@zengxin-test.iam.gserviceaccount.com --role=roles/storage.objectUser');
+    for (const role of ['objectCreator', 'objectViewer']) expect(out).toContain(`gcloud storage buckets add-iam-policy-binding gs://zengxin-test-zengxin-files --member=serviceAccount:zengxin-run@zengxin-test.iam.gserviceaccount.com --role=roles/storage.${role}`);
+    expect(out).not.toContain('roles/storage.objectUser'); expect(out).not.toContain('roles/storage.objectAdmin gs://zengxin-test-zengxin-files');   // 附件桶：程式只能新增與讀取，不能刪除或覆蓋（12/14 決定）
+    expect(out).toContain('gcloud storage buckets update gs://zengxin-test-zengxin-files --soft-delete-duration=30d');
     expect(out).not.toMatch(/allUsers|allAuthenticatedUsers/);
     expect(sh('scripts/gcp/setup.sh', { ...BASE, FILES_BUCKET: 'my-files' }).stdout).toContain('buckets create gs://my-files ');
   });

@@ -45,8 +45,7 @@ function cleanName(raw) {
 }
 
 /** 資料庫的 date 欄位用 pg 驅動讀出來是 Date 物件，PGlite 可能是字串：統一成 YYYY-MM-DD */
-const dateStr = v => v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
-const keepFor = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 5, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);   // 預設保存五年（同打卡與申請單）
+const keepFor = (d = new Date()) => new Date(Date.UTC(d.getUTCFullYear() + 7, d.getUTCMonth(), d.getUTCDate())).toISOString().slice(0, 10);   // 附件保存七年（12/14 專案負責人決定；申請單與打卡紀錄的年限另計，仍是五年）
 
 async function saveAttachment({ db, storage, ownerKind, ownerId, user, rawName, buffer, keepUntil, maxBytes = 10 * 1024 * 1024, onlyExt }) {
   if (!storage) return { code: 503, error: 'storage_not_configured' };
@@ -114,7 +113,7 @@ function requestAttachmentsRouter({ db, audit, storage, maxBytes, canSee, OPEN }
     if (row.emp_id !== req.user.id) { await audit(req, 'denied', '/api/requests/' + row.id + '/attachments', { why: 'not_applicant' }); return res.status(403).json({ error: 'forbidden' }); }
     const receipt = await needsReceipt(row);
     if (!canUpload(row, receipt)) return res.status(409).json({ error: 'not_open' });
-    const out = await saveAttachment({ db, storage, ownerKind: 'request', ownerId: row.id, user: req.user, rawName: req.headers['x-filename'], buffer: req.body, keepUntil: dateStr(row.keep_until), maxBytes, onlyExt: receipt ? RECEIPT_EXT : undefined });
+    const out = await saveAttachment({ db, storage, ownerKind: 'request', ownerId: row.id, user: req.user, rawName: req.headers['x-filename'], buffer: req.body, maxBytes, onlyExt: receipt ? RECEIPT_EXT : undefined });
     if (out.error) return fail(res, out);
     await syncKey(row.id);
     await audit(req, 'attachment_upload', target(row), { file: out.filename, size: out.size, sha256: out.sha256 });

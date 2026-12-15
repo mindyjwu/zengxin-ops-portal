@@ -41,7 +41,7 @@ describe('uploading', () => {
     expect(row.storage_key).toMatch(new RegExp(`^attachments/request/${id}/\\d{4}/[0-9a-f-]{36}\\.pdf$`));   // 沒有使用者給的檔名
     expect(await storage.exists(row.storage_key)).toBe(true);
     expect((await db.query('SELECT attachment_key FROM requests WHERE id=$1', [id])).rows[0].attachment_key).toBe(row.storage_key);
-    expect(new Date(row.keep_until).toISOString().slice(0, 4)).toBe(String(new Date().getUTCFullYear() + 5));      // 保存五年
+    expect(new Date(row.keep_until).toISOString().slice(0, 4)).toBe(String(new Date().getUTCFullYear() + 7));      // 附件保存七年（12/14 決定）
     expect((await audits('attachment_upload')).some(x => x.target === 'L' + id)).toBe(true);
   });
   test('a path in the file name cannot reach the storage key', async () => {
