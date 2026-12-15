@@ -101,6 +101,7 @@ npm run server:dev       # 開 http://localhost:8080 ：假登入（manager@exam
 ## 牛津居家時薪制（/api/pay/hourly）
 - 權限：看＝薪資權限＋頁面 `pay.run` 不是「不可」；改規則、匯入、代扣、刪除＝薪資權限＋`pay.run` 為「可編輯」（目前只有人資）；較早到職勾選＝`editEmp`＋薪資權限。
 - `GET /rules?month=` 取得該月適用的規則與版本列表；`PUT /rules` 新增版本 `{effectiveFrom, config}`（檢查：級距由小到大、倍率與金額範圍、進位方式；日別與時段固定）。
+- **真實規則不在程式裡**：`server/hourly-rules.default.json` 只有範例規則（假數字）。人資用「規則」頁（`PUT /rules`）輸入真實規則，存成有「生效月份」的版本；沒有版本的月份用範例規則，**不能發布**（`POST /publish` 回 409 `rules_not_set`），結果頁會標示。`__tests__/no-real-pay-rules.test.js` 擋下公開倉庫裡出現規則形狀的真實數字。
 - `POST /rows` `{month, mode: upsert|replace, rows}` 匯入每月輸入（最多 600 人；工號、分鐘、金額逐項檢查）；`PUT /deductions` 更新代扣（回報名單裡沒有的工號）；`DELETE /rows/:month/:empNo`；`PUT /early/:id` 勾選較早到職。
 - `GET /results?month=` 依該月適用的規則計算；名冊裡有這個工號就用員工資料的勾選。每次變更與查看都寫稽核紀錄（`pay_rules_change`、`pay_rows_import`、`pay_deductions_import`、`pay_row_delete`、`pay_early_tier`、`pay_hourly_view`）。
 - 資料表在 `server/migrations/006_hourly_pay.sql`。網頁：`#/pay`、`#/pay/import`、`#/pay/rules`；解析程式在 `web/svc-parse.js`。

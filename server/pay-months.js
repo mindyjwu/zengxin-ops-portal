@@ -35,7 +35,7 @@ function payMonthsKit({ db, audit, kind }) {
     return { people, rules: snaps[0] ? snaps[0].slip.rules : null };
   }
 
-  function mount(r, { view, edit, compute, slipOf }) {
+  function mount(r, { view, edit, compute, slipOf, requireStoredRules = false }) {
     r.get('/payslips', view, async (req, res) => {
       const month = String(req.query.month || ''); if (!MONTH.test(month)) return res.status(400).json({ error: 'bad_month' });
       const d = await slipsOf(month, compute, slipOf); if (!d) return res.status(404).json({ error: 'no_data_for_month' });
@@ -54,6 +54,7 @@ function payMonthsKit({ db, audit, kind }) {
       const month = String((req.body || {}).month || ''); if (!MONTH.test(month)) return res.status(400).json({ error: 'bad_month' });
       const st = await state(month); if (st.status === 'published') return res.status(409).json({ error: 'month_published', month });
       const m = await compute(month); if (!m) return res.status(404).json({ error: 'no_data_for_month' });
+      if (requireStoredRules && m.rules && m.rules.id == null) return res.status(409).json({ error: 'rules_not_set', month });   // 還在用範例規則（假數字）：不能發布薪資單
       const blockers = [...m.people.filter(p => p.result.warn.some(w => w.crit)).map(p => ({ empNo: p.empNo, name: p.name, warn: p.result.warn.filter(w => w.crit).map(w => w.zh) })), ...(m.blockers || [])];
       if (blockers.length && (req.body || {}).acknowledgeWarnings !== true) return res.status(409).json({ error: 'blocking_warnings', people: blockers });
       const version = st.version + 1;

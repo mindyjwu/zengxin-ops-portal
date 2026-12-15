@@ -147,7 +147,7 @@ function hourlyRouter({ db, audit }) {
   });
 
   /* ---------- 薪資單：預覽、發布並鎖定、退回 ---------- */
-  kit.mount(r, { view, edit, compute: computeMonth, slipOf });
+  kit.mount(r, { view, edit, compute: computeMonth, slipOf, requireStoredRules: true });   // 真實規則不在程式裡：沒輸入規則的月份不能發布
 
   /* ---------- 工時由 Portal 用仁寶服務紀錄自己算（取代匯入分鐘數）----------
      只有能改薪資的人（人資）可以用：這些是每位居服員的工時，等於薪資資料。 */

@@ -40,7 +40,7 @@ window.ZXViews.pay = async (ctx, tab) => {
       bar.append(h('a', { id: 'printAll', href: `/payslip.html?month=${month}&all=1`, target: '_blank', rel: 'noopener' }, '列印全部薪資單'));
       holder.append(h('div', { class: 'msg ' + (locked ? 'ok' : 'warn') }, locked ? `已發布並鎖定（版本 ${d.version}）：輸入、代扣與算分鐘都不能改，要改請先「退回」。` : '草稿：員工還看不到。'), bar,
         h('div', { class: 'tiles' }, tile('人數', d.people.length), tile('應發 A', money(d.totals.A)), tile('加班費 B', money(d.totals.B)), tile('代扣 C', money(d.totals.C)), tile('實發', money(d.totals.net))),
-        h('p', { class: 'muted' }, d.rules.effectiveFrom ? `使用 ${d.rules.effectiveFrom} 起的規則版本。` : '使用預設規則（確認版）。實發 = 應發 A + 加班費 B − 代扣 C；時薪級距用「正常工時＋加班工時」的分鐘數判斷（不含轉場）。'),
+        h('p', { class: 'muted' }, d.rules.effectiveFrom ? `使用 ${d.rules.effectiveFrom} 起的規則版本。` : '使用範例規則（假數字，只供試用，這個月不能發布薪資單；請先到「規則」輸入真實規則）。實發 = 應發 A + 加班費 B − 代扣 C；時薪級距用「正常工時＋加班工時」的分鐘數判斷（不含轉場）。'),
         h('div', { class: 'btnrow' }, h('button', { id: 'payCsv', onclick: () => download(`牛津時薪制計薪_${month}.csv`, csv([['工號', '姓名', '較早到職', '判斷工時', '時薪', '本薪', '轉場費', 'AA加給', '人工項目', '應發A', '加班費B', '代扣C', '實發'], ...d.people.map(p => { const x = p.result; return [p.empNo, p.name, x.early ? '是' : '否', (x.judgeMin / 60).toFixed(2), x.rate, x.base, x.transfer, x.aa, x.manual, x.A, x.B, x.C, x.net]; })])) }, '匯出 CSV')),
         h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ...['工號', '姓名', '較早到職', '判斷工時', '時薪', '本薪', '轉場費', 'AA', '人工項目', '應發 A', '加班費 B', '代扣 C', '實發', ''].map(t => h('th', {}, t)))), tb)));
     };
