@@ -2,7 +2,7 @@
  * 牛津居家時薪制計薪引擎（需求端確認版，2026-11-08）。純函式，不碰資料庫，網站原型的 oxPay 與這裡算法相同（測試檢查兩邊一致）。
  * 實發 = 應發(A) + 加班費(B) − 代扣(C)。時薪級距用「正常工時 + 加班工時」（不含轉場）的分鐘數判斷。
  */
-const DEFAULT_CONFIG = require('./ox-config.json');
+const { note: _note, ...DEFAULT_CONFIG } = require('./hourly-rules.default.json');   // 範例規則（假數字）；真實規則由人資輸入、存在資料庫
 const MIN_HOURLY = 196;                                  // 2026 基本工資時薪
 
 const ROUND_MODES = ['up', 'round', 'down'];

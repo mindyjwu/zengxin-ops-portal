@@ -196,11 +196,11 @@ test.describe('connected web app', () => {
     await hr.page.goto(BASE + '/app.html#/pay');
     await hr.page.fill('#pmonth', '2031-06');
     const row = hr.page.locator('tbody tr', { hasText: 'OXHR951' });
-    await expect(row).toContainText('23,920');                                                    // 100 小時 × 210 ＋ 轉場 20 小時 × 196 － 代扣 1,000
+    await expect(row).toContainText('33,000');                                                    // 範例規則：100 小時 × 300 ＋ 轉場 20 小時 × 200 － 代扣 1,000
     await hr.page.goto(BASE + '/app.html#/pay/rules');
     await hr.page.fill('#rmonth', '2031-07');
     await hr.page.fill('#effFrom', '2031-07');
-    await hr.page.locator('table').nth(0).locator('input').nth(1).fill('220');                  // 第一列「其他人員」時薪 210 → 220
+    await hr.page.locator('table').nth(0).locator('input').nth(1).fill('310');                  // 第一列「其他人員」時薪 300 → 310（範例規則）
     await hr.page.locator('table').nth(0).locator('input').nth(1).dispatchEvent('change');
     await hr.page.click('#saveRules');
     await expect(hr.page.locator('.msg.ok')).toContainText('2031-07 起適用');
@@ -209,7 +209,7 @@ test.describe('connected web app', () => {
     const mgr = await login(browser, 'manager@example.test');
     await mgr.page.goto(BASE + '/app.html#/pay');
     await mgr.page.fill('#pmonth', '2031-06');
-    await expect(mgr.page.locator('tbody tr', { hasText: 'OXHR951' })).toContainText('23,920');
+    await expect(mgr.page.locator('tbody tr', { hasText: 'OXHR951' })).toContainText('33,000');
     await expect(mgr.page.locator('.tabs')).not.toContainText('匯入');
     await mgr.page.goto(BASE + '/app.html#/pay/rules');
     await expect(mgr.page.locator('main')).toContainText('只有人資能改規則');
@@ -265,7 +265,7 @@ test.describe('connected web app', () => {
     await hr.page.fill('#pmonth', '2031-08');
     const row = hr.page.locator('tbody tr', { hasText: 'J020003' });
     await expect(row).toContainText('15.50');                                                     // 480 ＋ 120（平日 9–10 小時）＋ 300 ＋ 30 分鐘 ＝ 930 分鐘
-    await expect(row).toContainText('1,680');                                                     // 本薪 480 分鐘 ÷ 60 × 210
+    await expect(row).toContainText('2,400');                                                     // 本薪 480 分鐘 ÷ 60 × 300（範例規則）
     await expect(hr.page.locator('main')).toContainText('國定假日加班第0-2小時 30 分');
     expect(errs).toEqual([]);
     await hr.ctx.close();
@@ -276,6 +276,8 @@ test.describe('connected web app', () => {
     hr.page.on('console', m => { if (m.type() === 'error' && /Content Security Policy/.test(m.text())) errs.push(m.text()); });
     const cols = await hr.page.evaluate(() => SvcParse.oxCols({ ot: Array.from({ length: 14 }, (_, i) => ({ day: ['平日加班', '平日加班', '國定假日加班', '國定假日加班', '國定假日加班', '國定假日加班', '休息日加班', '休息日加班', '休息日加班', '休息日加班', '例假日加班', '例假日加班', '例假日加班', '例假日加班'][i], band: ['第9-10小時', '第11-12小時', '第0-2小時', '第3-8小時', '第9-10小時', '第11-12小時', '第0-2小時', '第3-8小時', '第9-10小時', '第11-12小時', '第0-2小時', '第3-8小時', '第9-10小時', '第11-12小時'][i] })) }).map(c => c[1]));
     const val = { 工號: 'J020003', 姓名: '示範員工甲', '平日服務分鐘數（本薪）': '6000', 平日交通分鐘: '1200', 勞保自付額: '600', 健保自付額: '400' };
+    // 真實規則不在程式裡：沒有輸入規則的月份不能發布，所以先由人資輸入一版（這裡用範例規則的內容）
+    expect(await hr.page.evaluate(async () => { const g = await (await fetch('/api/pay/hourly/rules?month=2031-09')).json(); const r = await fetch('/api/pay/hourly/rules', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ effectiveFrom: '2031-01', config: g.config }) }); return r.status; })).toBe(201);
     await hr.page.goto(BASE + '/app.html#/pay/import');
     await hr.page.fill('#imonth', '2031-09');
     await hr.page.setInputFiles('#payFile', { name: 'pay.csv', mimeType: 'text/csv', buffer: Buffer.from('\ufeff' + [cols.join(','), cols.map(c => val[c] || '0').join(',')].join('\n'), 'utf8') });
@@ -285,7 +287,7 @@ test.describe('connected web app', () => {
     await expect(hr.page.locator('.slip')).toContainText('牛津居家長照機構');
     await expect(hr.page.locator('.slipdraft')).toContainText('草稿');
     await expect(hr.page.locator('.slip')).toContainText('實發金額');
-    await expect(hr.page.locator('.slip')).toContainText('NT$23,920');
+    await expect(hr.page.locator('.slip')).toContainText('NT$33,000');
     const emp = await login(browser, 'a@example.test');
     await emp.page.goto(BASE + '/app.html#/payslips');
     await expect(emp.page.locator('main')).toContainText('目前沒有已發布的薪資單');                    // 草稿員工看不到

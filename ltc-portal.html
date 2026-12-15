@@ -7487,16 +7487,13 @@ function paySplitCard(){
       ${items.map(([k,o])=>`<tr><td class="mono">${esc(k)}</td><td style="white-space:normal">${esc(o.name)}</td><td class="num">${o.n-o.nh}</td><td class="num">${o.nh}</td><td class="num">${o.r?money(o.r.price):'—'}</td><td class="num">${o.r?o.r.A+' / '+o.r.B:'<span class="chip warn">不在給付表</span>'}</td></tr>`).join('')}</tbody></table></div>
   </div></section>`;
 }
-/* 牛津居家時薪制（已確認版，依 11510 薪資條 Final 檔與 Drew 確認內容，2026-11-08）。
-   實發 = 應發(A) + 加班費(B) − 代扣(C)；級距、倍率、AA 加給、轉場時薪與進位方式都在設定裡，可改，不寫死。 */
+/* 牛津居家時薪制：實發 = 應發(A) + 加班費(B) − 代扣(C)；級距、倍率、AA 加給、轉場時薪與進位方式都在設定裡，可改，不寫死。
+   下面是「範例規則（假數字）」，只讓示範站能開起來；真實規則不放在這個公開網頁，由人資在連後端版「時薪制 › 規則」輸入（存在資料庫）。 */
 const OX_DEFAULT = {
-  tiers:[{lt:120,early:210,other:210},{lt:150,early:230,other:230},{lt:null,early:260,other:250}],   // 判斷工時（小時）未滿 lt 用該列時薪；最後一列 lt 空白＝以上
-  transferRate:196,                                        // 轉場時薪＝當年度基本工資時薪（115 年 196）
-  aa:{AA05:110, AA06:110, AA11:50},                         // 每次加給（AA07/AA08/AA09 不發給照服員，刻意設計）
-  ot:[ {day:'平日加班',band:'第9-10小時',mult:1.34},{day:'平日加班',band:'第11-12小時',mult:1.67},
-       {day:'國定假日加班',band:'第0-2小時',mult:2},{day:'國定假日加班',band:'第3-8小時',mult:2},{day:'國定假日加班',band:'第9-10小時',mult:2.34},{day:'國定假日加班',band:'第11-12小時',mult:2.67},
-       {day:'休息日加班',band:'第0-2小時',mult:1.34},{day:'休息日加班',band:'第3-8小時',mult:1.67},{day:'休息日加班',band:'第9-10小時',mult:2.67},{day:'休息日加班',band:'第11-12小時',mult:2.67},
-       {day:'例假日加班',band:'第0-2小時',mult:1.34},{day:'例假日加班',band:'第3-8小時',mult:1.67},{day:'例假日加班',band:'第9-10小時',mult:2.67},{day:'例假日加班',band:'第11-12小時',mult:2.67} ],
+  tiers:[{lt:110,early:300,other:300},{lt:160,early:320,other:320},{lt:null,early:360,other:340}],   // 判斷工時（小時）未滿 lt 用該列時薪；最後一列 lt 空白＝以上
+  transferRate:200,
+  aa:{AA05:20, AA06:30, AA11:10},
+  ot:[ {day:'平日加班',band:'第9-10小時',mult:1.1},{day:'平日加班',band:'第11-12小時',mult:1.2},{day:'國定假日加班',band:'第0-2小時',mult:1.3},{day:'國定假日加班',band:'第3-8小時',mult:1.4},{day:'國定假日加班',band:'第9-10小時',mult:1.5},{day:'國定假日加班',band:'第11-12小時',mult:1.6},{day:'休息日加班',band:'第0-2小時',mult:1.7},{day:'休息日加班',band:'第3-8小時',mult:1.8},{day:'休息日加班',band:'第9-10小時',mult:1.9},{day:'休息日加班',band:'第11-12小時',mult:2.1},{day:'例假日加班',band:'第0-2小時',mult:2.2},{day:'例假日加班',band:'第3-8小時',mult:2.3},{day:'例假日加班',band:'第9-10小時',mult:2.4},{day:'例假日加班',band:'第11-12小時',mult:2.5} ],
   round:{base:'up', transfer:'up', otSeg:'round', otTotal:'round', net:'round'}   // up＝無條件進位、round＝四捨五入、down＝無條件捨去
 };
 const OX_ROUND_LABEL = {up:{zh:'無條件進位',en:'Round up'}, round:{zh:'四捨五入',en:'Round half up'}, down:{zh:'無條件捨去',en:'Round down'}};
@@ -7564,14 +7561,14 @@ function oxFromSlips(sheets){   // 照現有「居服員薪資條」活頁簿：
   return {rows:out, note};
 }
 function oxUpsert(rows, keepEarly){ const list=state.oxRows||(state.oxRows=[]); rows.forEach(r=>{ const i=list.findIndex(x=>x.id===r.id); if(i>=0){ if(keepEarly) r.early=r.early||list[i].early; list[i]=r; } else list.push(r); }); }
-function oxDemoRows(){   // 虛構示範：涵蓋級距邊界（120、150 小時）與加班進位
+function oxDemoRows(){   // 虛構示範：涵蓋級距邊界（兩個門檻）與加班進位
   const mk=(id,name,early,regMin,o={})=>Object.assign(oxBlank(),{id,name,early,regMin},o);
   const ot=(m)=>{ const a=Array(14).fill(0); Object.entries(m).forEach(([i,v])=>a[+i]=v); return a; };
   return [ mk('OXHR901','示範甲',true,6000,{trWd:1200, aa05:2, aa06:1, aa11:4, labor:600, health:400}),
-           mk('OXHR902','示範乙',false,7200,{labor:700, health:450}),
-           mk('OXHR903','示範丙',false,7199),
-           mk('OXHR904','示範丁',true,9000,{rural:600, short:1000, pension:500}),
-           mk('OXHR905','示範戊',false,7000,{ot:ot({0:90,2:120,6:90})}) ];
+           mk('OXHR902','示範乙',false,6600,{labor:700, health:450}),
+           mk('OXHR903','示範丙',false,6599),
+           mk('OXHR904','示範丁',true,9600,{rural:600, short:1000, pension:500}),
+           mk('OXHR905','示範戊',false,6500,{ot:ot({0:90,2:120,6:90})}) ];
 }
 function payOxCard(){
   const cfg=oxCfg(), rows=state.oxRows||[], can_=payEdit(), dis=can_?'':' disabled';
@@ -7581,7 +7578,7 @@ function payOxCard(){
   const msg=state.oxMsg?`<div class="note ${/無法|找不到|沒有/.test(state.oxMsg)?'warn':''}">${esc(state.oxMsg)}</div>`:'';
   const e=state.oxEdit?(rows.find(r=>r.id===state.oxEdit)||oxBlank()):oxBlank();
   const f=(n,zh,en,v,type='number',ex='')=>`<div><label>${esc(both(zh,en))}</label><input name="${n}" type="${type}" ${type==='number'?'min="0" step="any"':''} value="${esc(v==null?'':String(v))}" ${ex}></div>`;
-  return `<section class="card" id="payOx" style="margin-top:14px"><div class="card-h"><h2>${esc(both('時薪制計薪（牛津居家，依確認版規則）','Hourly pay (Oxford home care, confirmed rules)'))}</h2><span class="chip ok">${esc(both('規則已確認；分鐘數目前靠匯入','Rules confirmed; minutes come from imports for now'))}</span></div>
+  return `<section class="card" id="payOx" style="margin-top:14px"><div class="card-h"><h2>${esc(both('時薪制計薪（牛津居家，範例規則）','Hourly pay (Oxford home care, sample rules)'))}</h2><span class="chip ok">${esc(both('範例規則（假數字）；分鐘數目前靠匯入','Sample rules (made-up numbers); minutes come from imports for now'))}</span></div>
   <div class="card-b" style="display:grid;gap:10px">
     <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(both('實發 = 應發(A) + 加班費(B) − 代扣(C)。應發 = 本薪 + 轉場費 + AA 加給 + 人工項目（偏鄉加給、介紹費、開案費、其他津貼、缺工獎勵）。本薪與轉場費無條件進位；加班費各段分鐘 ÷ 60 × 時薪 × 倍率，各段四捨五入顯示，合計用各段未進位金額加總後四捨五入（可能與各段加總差 ±1 元）。時薪依「正常工時 + 加班工時」（不含轉場）的分鐘數判斷級距。特休與補休折發為年度結算，不在月薪流程。','Net = payable (A) + overtime (B) − deductions (C). Payable = base + transfer + AA add-ons + manual items (rural, referral, case-opening, other allowance, shortage bonus). Base and transfer round up; each overtime segment is minutes ÷ 60 × rate × multiplier, shown rounded, with the total taken from the unrounded sum (can differ by ±1 from the segments). The tier is judged on regular + overtime minutes (transfer excluded). Annual leave and comp-time payout are settled once a year, outside the monthly run.'))}</div>
     ${msg}
@@ -7593,7 +7590,7 @@ function payOxCard(){
       <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:8px"><label class="muted">${esc(both('本薪','Base'))} ${rsel('base')}</label><label class="muted">${esc(both('轉場費','Transfer'))} ${rsel('transfer')}</label><label class="muted">${esc(both('加班各段','Overtime segment'))} ${rsel('otSeg')}</label><label class="muted">${esc(both('加班合計','Overtime total'))} ${rsel('otTotal')}</label><label class="muted">${esc(both('實發','Net'))} ${rsel('net')}</label></div>
       <div class="tablewrap" style="margin-top:8px"><table class="todotbl"><thead><tr><th>${bi('日別','Day type')}</th><th>${bi('時段','Band')}</th><th>${bi('倍率','Multiplier')}</th></tr></thead><tbody>
         ${cfg.ot.map((o,i)=>`<tr><td>${esc(o.day)}</td><td>${esc(o.band)}</td><td>${num('ot.'+i,o.mult)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="legend">${esc(both('預設值是確認版（115 年 10 月）：時薪 210／230／250（較早到職 260）、轉場 196、AA05 與 AA06 各 110、AA11 50、例假日加班倍率已與律師確認。AA07、AA08、AA09 不發給照服員，是刻意設計。改設定只影響這個畫面，重新整理就還原。','Defaults are the confirmed rules (Oct 2026). AA07, AA08 and AA09 are deliberately not paid to home care workers. Changing a setting affects this screen only and resets on refresh.'))}</div>
+      <div class="legend">${esc(both('預設值是範例規則（假數字），只供試用；真實規則不放在這個公開網頁，由人資在連後端版「時薪制 › 規則」輸入。AA07、AA08、AA09 不發給照服員，是刻意設計。改設定只影響這個畫面，重新整理就還原。','The defaults are sample rules (made-up numbers) for trying the screen; the real rules are not kept on this public page — HR enters them in the connected site. AA07, AA08 and AA09 are deliberately not paid to home care workers. Changing a setting affects this screen only and resets on refresh.'))}</div>
     </details>
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <button class="btn ghost mini" id="oxTpl">${esc(both('下載範本','Download template'))}</button><button class="btn ghost mini" id="oxDemo">${esc(both('載入示範資料','Load demo data'))}</button>

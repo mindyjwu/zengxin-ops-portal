@@ -14,23 +14,23 @@ const row = (empNo, o = {}) => ({ empNo, name: '示範', early: false, regMin: 0
 describe('engine', () => {
   test('tier by minutes, rounding, AA, transfer, deductions', () => {
     const a = run({ regMin: 6000, trWd: 1200, aa05: 2, aa06: 1, aa11: 4, labor: 600, health: 400 }, true);
-    expect([a.rate, a.base, a.transfer, a.aa, a.A, a.C, a.net]).toEqual([210, 21000, 3920, 530, 25450, 1000, 24450]);
-    expect([7199, 7200].map(m => run({ regMin: m }, false).rate)).toEqual([210, 230]);              // 119:59 → 210、120:00 → 230
-    expect([run({ regMin: 8999 }, true).rate, run({ regMin: 9000 }, true).rate, run({ regMin: 9000 }, false).rate]).toEqual([230, 260, 250]);
-    expect(run({ regMin: 7199 }, false).base).toBe(25197);                                            // 25196.5 無條件進位
+    expect([a.rate, a.base, a.transfer, a.aa, a.A, a.C, a.net]).toEqual([300, 30000, 4000, 110, 34110, 1000, 33110]);
+    expect([6599, 6600].map(m => run({ regMin: m }, false).rate)).toEqual([300, 320]);              // 109:59 → 300、110:00 → 320（範例規則）
+    expect([run({ regMin: 9599 }, true).rate, run({ regMin: 9600 }, true).rate, run({ regMin: 9600 }, false).rate]).toEqual([320, 360, 340]);
+    expect(run({ regMin: 6601 }, false).base).toBe(35206);                                            // 6601 分 ÷ 60 × 320 = 35205.33，無條件進位
   });
   test('overtime minutes count toward the tier; segments rounded, total from the unrounded sum', () => {
-    const e = run({ regMin: 7000, ot: ot({ 0: 90, 2: 120, 6: 90 }) }, false);
-    expect([e.rate, e.judgeMin, e.base, e.segs.map(s => s.amt), e.B, e.net]).toEqual([230, 7300, 26834, [462, 920, 462], 1845, 28679]);
+    const e = run({ regMin: 6500, ot: ot({ 0: 85, 2: 116, 6: 98 }) }, false);
+    expect([e.rate, e.judgeMin, e.base, e.segs.map(s => s.amt), e.B, e.net]).toEqual([320, 6799, 34667, [499, 804, 889], 2191, 36858]);   // 各段 499＋804＋889＝2192，合計用未進位加總 2191.47 → 2191
   });
   test('AA07/AA08/AA09 are not part of the add-ons and transfer minutes are not judged', () => {
     expect(Object.keys(E.DEFAULT_CONFIG.aa)).toEqual(['AA05', 'AA06', 'AA11']);
-    expect(run({ regMin: 7000, trWd: 6000 }, false).rate).toBe(210);                                  // 轉場不算進判斷工時
+    expect(run({ regMin: 6500, trWd: 6000 }, false).rate).toBe(300);                                  // 轉場不算進判斷工時
   });
   test('warnings: near a boundary, negative net, differs from the sheet rate', () => {
-    expect(run({ regMin: 7190 }, false).warn.map(w => w.code)).toContain('near_boundary');
+    expect(run({ regMin: 6590 }, false).warn.map(w => w.code)).toContain('near_boundary');
     expect(run({ regMin: 100, labor: 99999 }, false).warn.map(w => w.code)).toContain('negative_net');
-    expect(run({ regMin: 7200, refRate: 210 }, false).warn.map(w => w.code)).toContain('rate_differs');
+    expect(run({ regMin: 6600, refRate: 300 }, false).warn.map(w => w.code)).toContain('rate_differs');
   });
   test('config validation: accepts the default, rejects bad tiers, multipliers and rounding', () => {
     expect(E.validateConfig(cfg()).config.tiers).toEqual(E.DEFAULT_CONFIG.tiers);
@@ -82,17 +82,17 @@ describe('import and results', () => {
   test('results use the rules, the roster flag overrides the row flag, and viewing is audited', async () => {
     const hr = await as('hr@example.test');
     const rows = [row('OXHR901', { name: '示範甲', early: true, regMin: 6000, trWd: 1200, aa05: 2, aa06: 1, aa11: 4, labor: 600, health: 400 }),
-      row('OXHR905', { regMin: 7000, ot: ot({ 0: 90, 2: 120, 6: 90 }) }), row('J020040', { regMin: 9000 })];
+      row('OXHR905', { regMin: 6500, ot: ot({ 0: 85, 2: 116, 6: 98 }) }), row('J020040', { regMin: 9600 })];
     expect((await hr.post(U + '/rows').send({ month: '2026-10', mode: 'replace', rows })).status).toBe(201);
     let res = (await hr.get(U + '/results?month=2026-10')).body;
     const by = id => res.people.find(p => p.empNo === id);
-    expect(by('OXHR901').result).toMatchObject({ rate: 210, base: 21000, transfer: 3920, aa: 530, A: 25450, C: 1000, net: 24450 });
-    expect(by('OXHR905').result).toMatchObject({ rate: 230, B: 1845, net: 28679 });
-    expect(by('J020040')).toMatchObject({ onRoster: true, result: { rate: 250 } });                  // 名冊裡的人沒勾選：其他人員 250
+    expect(by('OXHR901').result).toMatchObject({ rate: 300, base: 30000, transfer: 4000, aa: 110, A: 34110, C: 1000, net: 33110 });
+    expect(by('OXHR905').result).toMatchObject({ rate: 320, B: 2191, net: 36858 });
+    expect(by('J020040')).toMatchObject({ onRoster: true, result: { rate: 340 } });                  // 名冊裡的人沒勾選：其他人員 340（範例規則）
     expect(by('OXHR901').onRoster).toBe(false);
     expect(res.totals.net).toBe(by('OXHR901').result.net + by('OXHR905').result.net + by('J020040').result.net);
-    expect((await hr.put(U + '/early/J020040').send({ early: true })).status).toBe(200);              // 員工資料勾選後同一份輸入算出 260
-    res = (await hr.get(U + '/results?month=2026-10')).body; expect(by('J020040').result.rate).toBe(260);
+    expect((await hr.put(U + '/early/J020040').send({ early: true })).status).toBe(200);              // 員工資料勾選後同一份輸入算出 360
+    res = (await hr.get(U + '/results?month=2026-10')).body; expect(by('J020040').result.rate).toBe(360);
     expect((await db.query("SELECT count(*)::int AS n FROM audit_log WHERE action IN ('pay_hourly_view','pay_rows_import','pay_early_tier')")).rows[0].n).toBeGreaterThanOrEqual(4);
   });
   test('upsert changes only the people sent; replace swaps the whole month; delete works', async () => {
@@ -123,7 +123,7 @@ describe('import and results', () => {
     await hr.post(U + '/rows').send({ month: '2026-07', mode: 'replace', rows: [row('D1', { regMin: 6000 })] });
     const r = await hr.put(U + '/deductions').send({ month: '2026-07', rows: [{ empNo: 'D1', labor: 600, health: 400, pension: 100, otherDed: 50 }, { empNo: 'ZZZ', labor: 1 }] });
     expect(r.body).toEqual({ updated: 1, missing: ['ZZZ'] });
-    expect((await hr.get(U + '/results?month=2026-07')).body.people[0].result).toMatchObject({ C: 1150, net: 21000 - 1150 });
+    expect((await hr.get(U + '/results?month=2026-07')).body.people[0].result).toMatchObject({ C: 1150, net: 30000 - 1150 });
   });
 });
 
@@ -131,10 +131,10 @@ describe('rule versions', () => {
   test('a new version applies from its month on; earlier months keep the earlier rules', async () => {
     const hr = await as('hr@example.test');
     for (const m of ['2026-11', '2026-12']) await hr.post(U + '/rows').send({ month: m, mode: 'replace', rows: [row('V1', { regMin: 6000, trWd: 1200 })] });
-    const c = cfg(); c.transferRate = 200;
+    const c = cfg(); c.transferRate = 250;
     expect((await hr.put(U + '/rules').send({ effectiveFrom: '2026-12', config: c })).status).toBe(201);
     const t = async m => (await hr.get(U + '/results?month=' + m)).body.people[0].result.transfer;
-    expect([await t('2026-11'), await t('2026-12')]).toEqual([3920, 4000]);                         // 12 月起轉場時薪 200
+    expect([await t('2026-11'), await t('2026-12')]).toEqual([4000, 5000]);                         // 12 月起轉場時薪 250
     const rules = (await hr.get(U + '/rules?month=2026-12')).body;
     expect(rules).toMatchObject({ effectiveFrom: '2026-12', editable: true }); expect(rules.versions).toHaveLength(1);
     expect((await hr.get(U + '/rules?month=2026-11')).body.effectiveFrom).toBeNull();                // 11 月沒有版本：預設值
